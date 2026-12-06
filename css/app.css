@@ -395,3 +395,8 @@ li.ok .chk { background: var(--perfect); border-color: var(--perfect); color: #0
 
 .notation-card.memory .notation > *:not(.st):not(.playhead):not(.bl):not(.ts):not([height="20"]) { opacity: 0; }
 .notation-card.memory::after { content: 'De memória: as notas estão escondidas'; display: block; text-align: center; color: #6b6f80; font-size: 13px; margin-top: -24px; padding-bottom: 6px; }
+
+.howto-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 20px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.howto-grid b { color: var(--text); }
+.c-p { color: var(--perfect); font-weight: 700; } .c-g { color: var(--good); font-weight: 700; } .c-o { color: var(--off); font-weight: 700; } .c-m { color: #a1a1aa; font-weight: 700; }
+@media (max-width: 1100px) { .howto-grid { grid-template-columns: 1fr 1fr; } }

@@ -94,7 +94,7 @@ export class Notation {
       return o + dot;
     };
 
-    const beamsFor = (vq) => vq >= 1 - EPS ? 0 : vq >= 1 / 3 - EPS ? 1 : 2;
+    const beamsFor = (vq) => vq >= 1 - EPS || Math.abs(vq - 2 / 3) < EPS ? 0 : vq >= 1 / 3 - EPS ? 1 : 2;
     const isDotted = (vq) => Math.abs(vq - 0.75) < EPS || Math.abs(vq - 1.5) < EPS || Math.abs(vq - 0.375) < EPS;
     const isTriplet = (vq) => Math.abs(vq * 3 - Math.round(vq * 3)) < EPS && Math.abs(vq * 2 - Math.round(vq * 2)) > EPS;
 
@@ -120,14 +120,29 @@ export class Notation {
         });
         // altura da barra / ponta da haste
         const beamY = up ? Math.min(...items.map(i => i.yTop)) - 30 : Math.max(...items.map(i => i.yBot)) + 30;
-        const beamed = items.filter(i => i.beams > 0);
+        const sxOf = (it) => up ? it.x + 5.6 : it.x - 5.6;
+        // grupos de notas curtas consecutivas partilham a barra; notas de semínima (ou maiores) ficam só com haste
+        const runs = [];
+        let cur = [];
+        for (const it of items) {
+          if (it.beams > 0) cur.push(it);
+          else { if (cur.length) runs.push(cur); cur = []; }
+        }
+        if (cur.length) runs.push(cur);
+        const inRun = new Set(runs.filter(r => r.length > 1).flat());
         for (const it of items) {
           for (const n of it.chord) s += head(n, it.x);
-          const sx = up ? it.x + 5.6 : it.x - 5.6;
           const yStart = up ? it.yBot : it.yTop;
-          const yEnd = it.beams > 0 || items.length > 1 ? beamY : (up ? it.yTop - 30 : it.yBot + 30);
-          s += `<line x1="${sx}" x2="${sx}" y1="${yStart}" y2="${yEnd}" class="stem"/>`;
+          const yEnd = inRun.has(it) ? beamY : (up ? Math.min(it.yTop - 30, beamY + (it.beams ? 0 : 6)) : Math.max(it.yBot + 30, beamY - (it.beams ? 0 : 6)));
+          s += `<line x1="${sxOf(it)}" x2="${sxOf(it)}" y1="${yStart}" y2="${yEnd}" class="stem"/>`;
           if (isDotted(it.vq)) s += `<circle cx="${it.x + 10}" cy="${it.yBot - (POS[it.chord[0].pad] % 2 === 0 ? 5 : 0)}" r="1.8" class="ink"/>`;
+          // bandeirolas para notas curtas isoladas
+          if (it.beams > 0 && !inRun.has(it)) {
+            for (let f = 0; f < it.beams; f++) {
+              const fy = (up ? yEnd + f * 7 : yEnd - f * 7);
+              s += `<path d="M${sxOf(it)} ${fy} q9 ${up ? 8 : -8} 7 ${up ? 18 : -18}" class="flag"/>`;
+            }
+          }
           // marcas por cima (acentos, hi-hat aberto, mãos)
           for (const n of it.chord) {
             if (n.mark === 'accent') marks += `<path d="M${it.x - 5} ${(up ? beamY - 14 : y0 - 14)} l10 4 l-10 4" class="acc"/>`;
@@ -135,35 +150,26 @@ export class Notation {
             if (n.stick) marks += `<text x="${it.x}" y="16" class="stick">${n.stick}</text>`;
           }
         }
-        if (beamed.length === 1 && items.length === 1) {
-          // nota isolada: bandeirola(s)
-          const it = beamed[0];
-          const sx = up ? it.x + 5.6 : it.x - 5.6;
-          for (let f = 0; f < it.beams; f++) {
-            const fy = up ? beamY + f * 7 : beamY - f * 7;
-            s += `<path d="M${sx} ${fy} q9 ${up ? 8 : -8} 7 ${up ? 18 : -18}" class="flag"/>`;
-          }
-        } else if (items.length > 1) {
-          const sxOf = (it) => up ? it.x + 5.6 : it.x - 5.6;
-          const first = items[0], last = items[items.length - 1];
+        for (const run of runs) {
+          if (run.length < 2) continue;
+          const first = run[0], last = run[run.length - 1];
           s += `<rect x="${sxOf(first) - 0.8}" y="${up ? beamY : beamY - 4.5}" width="${sxOf(last) - sxOf(first) + 1.6}" height="4.5" class="ink"/>`;
           // segunda barra (semicolcheias)
           const by2 = up ? beamY + 7 : beamY - 11.5;
-          for (let i = 0; i < items.length; i++) {
-            const it = items[i];
+          for (let i = 0; i < run.length; i++) {
+            const it = run[i];
             if (it.beams < 2) continue;
-            const nx = items[i + 1], pv = items[i - 1];
+            const nx = run[i + 1], pv = run[i - 1];
             if (nx && nx.beams >= 2) s += `<rect x="${sxOf(it) - 0.8}" y="${by2}" width="${sxOf(nx) - sxOf(it) + 1.6}" height="4.5" class="ink"/>`;
             else if (!(pv && pv.beams >= 2)) {
-              const toLeft = !nx;
-              const x1 = toLeft ? sxOf(it) - 9 : sxOf(it);
+              const x1 = !nx ? sxOf(it) - 9 : sxOf(it);
               s += `<rect x="${x1}" y="${by2}" width="9.8" height="4.5" class="ink"/>`;
             }
           }
-          if (items.some(i => isTriplet(i.vq))) {
-            const mx = (sxOf(first) + sxOf(last)) / 2;
-            marks += `<text x="${mx}" y="${up ? beamY - 5 : beamY + 15}" class="tup">3</text>`;
-          }
+        }
+        if (items.length > 1 && items.some(i => isTriplet(i.vq))) {
+          const mx = (sxOf(items[0]) + sxOf(items[items.length - 1])) / 2;
+          marks += `<text x="${mx}" y="${up ? beamY - 5 : beamY + 15}" class="tup">3</text>`;
         }
       }
     }
