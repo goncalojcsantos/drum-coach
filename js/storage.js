@@ -11,6 +11,7 @@ const DEVICE_DEFAULTS = {
   noteMap: null,          // mapa nota→pad da configuração de pads (null = predefinido)
   songs: [],              // biblioteca de músicas do YouTube (partilhada)
   calibDone: false,
+  custom: [],             // exercícios criados no editor (partilhados)
   setupDismissed: false,
 };
 

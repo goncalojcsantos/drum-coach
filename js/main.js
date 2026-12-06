@@ -7,7 +7,8 @@ import { store, players, save, dayKey, addPracticeSeconds, addSession, streak } 
 import { LessonPlayer } from './lesson-player.js';
 import { Plan } from './plan.js';
 import { Songs } from './songs.js';
-import { LESSONS, LESSON } from './lessons-data.js';
+import { LESSONS, LESSON, setCustom } from './lessons-data.js';
+import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 
 const $ = (id) => document.getElementById(id);
@@ -83,6 +84,7 @@ if (!input.midiSupported) {
 
 function onPlayerChanged() {
   stats.reset();
+  setCustom(store.custom);
   applySettings();
   refreshPracticeControls();
   refreshPrefs();
@@ -716,6 +718,7 @@ const lessonPlayer = new LessonPlayer({
   ...ctx,
   onPractice: (sec, lessonId) => plan.addTime('lesson', lessonId, sec),
   onClose: () => { $('libHost').classList.remove('hidden'); plan.renderLibrary(); },
+  onEdit: (L) => openEditor(L),
   onNext: (lessonId, block) => {
     if (block) {
       const nb = plan.nextBlock();
@@ -739,10 +742,25 @@ const plan = new Plan({
   songsCount: () => (store.songs || []).length,
   setupStatus: () => ({ connected: input.status === 'connected', padsDone: !!store.noteMap, calibDone: !!store.calibDone }),
   openSetup: () => showTab('setup'),
+  openEditor: () => openEditor(),
 }, $('todayHost'), $('libHost'));
 const songs = new Songs({ ...ctx, onPractice: (sec) => plan.addTime('song', null, sec) }, $('songsHost'));
 
+const editor = new Editor({
+  audio, store,
+  onSaved: (L) => { setCustom(store.custom); $('editorHost').classList.add('hidden'); openLesson(L.id); },
+  onDeleted: () => setCustom(store.custom),
+  onClose: () => { $('libHost').classList.remove('hidden'); plan.renderLibrary(); },
+}, $('editorHost'));
+function openEditor(L = null) {
+  showTab('lessons');
+  if (lessonPlayer.active) lessonPlayer.close();
+  $('libHost').classList.add('hidden');
+  editor.open(L);
+}
+
 function openLesson(id) {
+  $('editorHost').classList.add('hidden');
   showTab('lessons');
   $('libHost').classList.add('hidden');
   lessonPlayer.open(id, plan.blockFor(id));

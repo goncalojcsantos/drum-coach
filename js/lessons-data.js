@@ -11,6 +11,7 @@ export const CATEGORIES = [
   { id: 'fill',   name: 'Fills',       desc: 'Passagens entre secções da música.' },
   { id: 'read',   name: 'Leitura',     desc: 'Ler figuras rítmicas na pauta.' },
   { id: 'dyn',    name: 'Dinâmica',    desc: 'Acentos e ghost notes: tocar com intenção.' },
+  { id: 'mine',   name: 'Os meus exercícios', desc: 'Grooves de músicas, trabalhos de casa do professor…' },
 ];
 
 // Track keys → pads
@@ -153,6 +154,12 @@ export const LESSONS = [
 ];
 
 export const LESSON = Object.fromEntries(LESSONS.map(l => [l.id, l]));
+
+// Exercícios criados pelo utilizador (guardados no iPad)
+export function setCustom(list) {
+  for (let i = LESSONS.length - 1; i >= 0; i--) if (LESSONS[i].custom) { delete LESSON[LESSONS[i].id]; LESSONS.splice(i, 1); }
+  for (const l of list || []) { const c = { ...l, cat: 'mine', custom: true }; LESSONS.push(c); LESSON[c.id] = c; }
+}
 
 // Converte o padrão numa lista de notas: { step, pad, mark, stick }
 export function compile(lesson) {

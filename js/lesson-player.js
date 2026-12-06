@@ -43,6 +43,7 @@ export class LessonPlayer {
       <div class="lesson-head">
         <button class="btn" data-a="back">‹ Voltar</button>
         <div class="lh-text"><div class="lesson-cat" data-r="cat"></div><h2 data-r="title"></h2><div class="hint" data-r="desc"></div></div>
+        <button class="btn hidden" data-a="edit">Editar</button>
         <div class="lesson-best" data-r="best"></div>
       </div>
       <div class="card notation-card"><div data-r="notation" class="notation-host"></div></div>
@@ -81,6 +82,7 @@ export class LessonPlayer {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (!a) return;
       if (a === 'back') this.close();
+      if (a === 'edit') { const L = this.lesson; this.close(); this.ctx.onEdit?.(L); }
       if (a === 'play') this.running ? this.stop(true) : this.start();
       if (a === 'bpm-') this.setBpm(this.bpm - 5);
       if (a === 'bpm+') this.setBpm(this.bpm + 5);
@@ -134,6 +136,7 @@ export class LessonPlayer {
     this.r.cat.textContent = `${cat.name}${block ? ' · Plano de hoje: ' + block.name : ''}`;
     this.r.title.textContent = L.title;
     this.r.desc.textContent = L.desc;
+    this.host.querySelector('[data-a="edit"]').classList.toggle('hidden', !L.custom);
     this.renderBest();
     this.bpm = rec?.lastBpm || L.bpm[0];
     this.renderBpm();

@@ -360,3 +360,29 @@ td.what { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 .setup-steps li.ok { color: var(--perfect); }
 .chk { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font-weight: 900; }
 li.ok .chk { background: var(--perfect); border-color: var(--perfect); color: #0f1220; }
+
+/* ---------- Editor ---------- */
+.lcard.create { border-style: dashed; align-items: flex-start; }
+.lc-plus { font-size: 30px; line-height: 1; color: var(--accent2); font-weight: 300; }
+.title-input { width: 100%; font-size: 22px; font-weight: 700; background: transparent; border: none; border-bottom: 2px solid var(--line); color: var(--text); padding: 4px 0; border-radius: 0; }
+.title-input:focus, .desc-input:focus { outline: none; border-color: var(--accent); }
+.desc-input { width: 100%; font-size: 15px; padding: 10px; margin-top: 6px; }
+.ed-desc-l { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ed-opts { display: grid; grid-template-columns: 1fr 1.4fr 0.8fr 1fr; gap: 14px; align-items: end; }
+.ed-opts .opt-group { margin-top: 0; }
+.row.tight { margin-top: 0; gap: 6px; }
+.seg.disabled { opacity: .35; pointer-events: none; }
+.ed-legend { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+.ed-grid { overflow-x: auto; padding-bottom: 4px; }
+.ed-row { display: grid; grid-template-columns: 84px repeat(var(--cols), minmax(24px, 1fr)); gap: 3px; margin-bottom: 3px; }
+.ed-name { font-size: 13px; color: var(--muted); display: flex; align-items: center; }
+.ed-count { font-size: 11px; color: var(--muted); text-align: center; }
+.ed-count.beat, .ed-count.bar { color: var(--text); font-weight: 800; }
+.ed-cell { height: 34px; border: none; border-radius: 6px; background: #252a48; color: white; font-size: 16px; padding: 0; cursor: pointer; touch-action: manipulation; }
+.ed-cell.beat { background: #2d3358; }
+.ed-cell.bar { background: #353c66; }
+.ed-cell.on { background: var(--accent); }
+.ed-cell.m-X { background: #f472b6; }
+.ed-cell.m-g { background: #4c4f7a; color: #c7c9ff; }
+.ed-cell.m-o { background: #2dd4bf; color: #0f1220; }
+@media (max-width: 1100px) { .ed-opts { grid-template-columns: 1fr 1fr; } }

@@ -105,7 +105,8 @@ export class Plan {
     const hour = new Date().getHours();
     const hello = hour < 12 ? 'Bom dia' : hour < 20 ? 'Boa tarde' : 'Boa noite';
     const recs = this.ctx.store.lessons || {};
-    const doneCount = LESSONS.filter(l => recs[l.id]?.completed).length;
+    const core = LESSONS.filter(l => !l.custom);
+    const doneCount = core.filter(l => recs[l.id]?.completed).length;
 
     this.todayHost.innerHTML = `
       <div class="today-grid">
@@ -113,7 +114,7 @@ export class Plan {
           <div class="hero-text">
             <div class="sub">${hello}${name ? ', ' + esc(name) : ''}</div>
             <h1>${pct >= 100 ? 'Plano de hoje concluído ✓' : 'Plano de hoje'}</h1>
-            <div class="hint">${Math.round(total / 60)} minutos em ${blocks.length} blocos · ${doneCount} de ${LESSONS.length} lições concluídas</div>
+            <div class="hint">${Math.round(total / 60)} minutos em ${blocks.length} blocos · ${doneCount} de ${core.length} lições concluídas</div>
             <div class="progress big"><div style="width:${pct}%"></div></div>
           </div>
           ${next ? `<button class="btn primary xl" data-block="${next.id}">${spent > 0 ? 'Continuar' : 'Começar'}: ${esc(next.name)} ›</button>` : '<div class="done-badge">Muito bem. Volta amanhã para um plano novo.</div>'}
@@ -179,11 +180,12 @@ export class Plan {
     this.libHost.innerHTML = `<div class="lib">${CATEGORIES.map(cat => {
       const list = LESSONS.filter(l => l.cat === cat.id);
       const done = list.filter(l => recs[l.id]?.completed).length;
-      const next = list.find(l => !recs[l.id]?.completed);
+      const mine = cat.id === 'mine';
+      const next = mine ? null : list.find(l => !recs[l.id]?.completed);
       return `<section class="cat">
-        <div class="cat-head"><h2>${esc(cat.name)}</h2><span class="sub">${esc(cat.desc)}</span><span class="cat-count">${done}/${list.length}</span></div>
-        <div class="progress"><div style="width:${(done / list.length) * 100}%"></div></div>
-        <div class="lesson-cards">${list.map((l, i) => {
+        <div class="cat-head"><h2>${esc(cat.name)}</h2><span class="sub">${esc(cat.desc)}</span>${mine ? '' : `<span class="cat-count">${done}/${list.length}</span>`}</div>
+        ${mine ? '' : `<div class="progress"><div style="width:${(done / list.length) * 100}%"></div></div>`}
+        <div class="lesson-cards">${mine ? '<button class="lcard create" data-create="1"><div class="lc-plus">+</div><div class="lc-title">Criar exercício</div><div class="sub">Escreve um groove ou o trabalho de casa do professor</div></button>' : ''}${list.map((l, i) => {
           const r = recs[l.id];
           const cls = r?.mastered ? 'mastered' : r?.completed ? 'completed' : next && next.id === l.id ? 'next' : '';
           return `<button class="lcard ${cls}" data-lesson="${l.id}">
@@ -198,6 +200,7 @@ export class Plan {
   }
 
   onClick(e) {
+    if (e.target.closest('[data-create]')) return this.ctx.openEditor?.();
     const su = e.target.closest('[data-setup]');
     if (su) {
       if (su.dataset.setup === 'dismiss') { this.ctx.store.setupDismissed = true; this.renderToday(); }
