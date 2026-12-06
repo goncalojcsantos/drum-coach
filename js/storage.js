@@ -9,6 +9,7 @@ const DEVICE_DEFAULTS = {
   monitorMidi: false,     // o iPad também toca sons de bateria para as pancadas do kit
   calibMs: 0,             // correção de tempo (positivo = pancadas registadas atrasadas)
   noteMap: null,          // mapa nota→pad da configuração de pads (null = predefinido)
+  songs: [],              // biblioteca de músicas do YouTube (partilhada)
 };
 
 const PLAYER_DEFAULTS = {
@@ -19,6 +20,9 @@ const PLAYER_DEFAULTS = {
            gap: false, gapPlay: 2, gapMute: 2, trainer: false, trStep: 5, trEvery: 4, trTarget: 140 },
   days: {},               // 'AAAA-MM-DD' → segundos de prática
   sessions: [],           // mais recentes primeiro
+  lessons: {},            // id da lição → { stars, best, bestBpm, plays, completed, mastered, last, stepAcc }
+  plan: {},               // { date, spent: { blocoId: segundos } }
+  songStats: {},          // id da música → { best, plays }
 };
 
 const DEVICE_KEYS = new Set(Object.keys(DEVICE_DEFAULTS));

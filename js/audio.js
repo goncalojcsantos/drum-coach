@@ -49,6 +49,12 @@ export class AudioEngine {
     return this._offset + t * 1000;
   }
 
+  // performance.now() ms → relógio de áudio (inverso de audioToPerf)
+  perfToAudio(p) {
+    if (this._offset == null) this.audioToPerf(this.ctx.currentTime);
+    return (p - this._offset) / 1000;
+  }
+
   // level: 0 = accent (beat 1), 1 = beat, 2 = grid note between beats
   click(time, level) {
     const ctx = this.ctx;

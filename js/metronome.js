@@ -17,6 +17,7 @@ export class Metronome {
     this.grid = [];          // { t (perf ms), bar, beat, sub, muted }
     this.visual = [];        // queued UI events { t, beat, counting, muted }
     this.onBpmChange = null;
+    this.onGrid = null;      // chamado para cada nota da grelha agendada (após a contagem)
   }
 
   get countInBars() { return this.countIn ? 1 : 0; }
@@ -30,6 +31,7 @@ export class Metronome {
     this.tick = 0;           // grid-note counter within the current bar
     this.bar = 0;
     this.nextTime = ctx.currentTime + 0.2;
+    this.startAudioTime = this.nextTime;
     this.startedAt = performance.now();
     this._timer = setInterval(() => this._schedule(), 25);
     this._schedule();
@@ -81,13 +83,15 @@ export class Metronome {
       const cycle = this.gap.play + this.gap.mute;
       muted = (this.playedBars % cycle) >= this.gap.play;
     }
-    if (!muted) {
+    if (!muted && !this.silent) {
       if (isBeat) this.audio.click(this.nextTime, beat === 0 && this.accent ? 0 : 1);
       else if (this.subClick) this.audio.click(this.nextTime, 2);
     }
     const t = this.audio.audioToPerf(this.nextTime);
     if (!counting) {
-      this.grid.push({ t, bar: this.playedBars, beat, sub: this.tick % this.sub, muted });
+      const g = { t, bar: this.playedBars, beat, sub: this.tick % this.sub, muted };
+      this.grid.push(g);
+      this.onGrid?.(g);
       if (this.grid.length > 2000) this.grid.splice(0, 500);
     }
     if (isBeat) this.visual.push({ t, beat, counting, muted });

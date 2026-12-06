@@ -12,7 +12,10 @@
   <header class="topbar">
     <div class="brand">DRUM<span>COACH</span></div>
     <nav class="tabs" id="tabs">
-      <button data-tab="practice" class="active">Prática</button>
+      <button data-tab="today" class="active">Hoje</button>
+      <button data-tab="lessons">Lições</button>
+      <button data-tab="songs">Músicas</button>
+      <button data-tab="practice">Metrónomo</button>
       <button data-tab="kit">Kit</button>
       <button data-tab="progress">Progresso</button>
       <button data-tab="setup">Configurar</button>
@@ -39,8 +42,20 @@
   </div>
 
   <main>
-    <!-- ================= PRÁTICA ================= -->
-    <section class="view active" id="view-practice">
+    <!-- ================= HOJE ================= -->
+    <section class="view active" id="view-today"><div id="todayHost"></div></section>
+
+    <!-- ================= LIÇÕES ================= -->
+    <section class="view" id="view-lessons">
+      <div id="libHost"></div>
+      <div id="lessonHost" class="lesson-view hidden"></div>
+    </section>
+
+    <!-- ================= MÚSICAS ================= -->
+    <section class="view" id="view-songs"><div id="songsHost"></div></section>
+
+    <!-- ================= METRÓNOMO ================= -->
+    <section class="view" id="view-practice">
       <div class="practice-grid">
         <div class="card metro">
           <div class="bpm-row">
@@ -156,6 +171,11 @@
     <!-- ================= CONFIGURAR ================= -->
     <section class="view" id="view-setup">
       <div class="setup-grid">
+        <div class="card wide wiring-card">
+          <div class="row-between"><h2>Esquema de ligações</h2><a class="btn" href="wiring.html" target="_blank">Versão para imprimir</a></div>
+          <div id="wiringHost"></div>
+          <div class="wiring-cols"><ol class="wsteps" id="wiringSteps"></ol><div><h3>O que comprar</h3><ul class="wshop" id="wiringShop"></ul></div></div>
+        </div>
         <div class="card">
           <h2>1. Ligar o kit</h2>
           <div id="connStatus" class="conn-status">Não ligado</div>

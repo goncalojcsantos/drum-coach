@@ -4,6 +4,11 @@ import { Metronome } from './metronome.js';
 import { PADS, PAD, LANES, DEFAULT_MAP, WIZARD_ORDER, kitSvg } from './kit.js';
 import { judge, SessionStats, consistencyLabel, coachTip, drawHistogram, DIFFICULTY } from './timing.js';
 import { store, players, save, dayKey, addPracticeSeconds, addSession, streak } from './storage.js';
+import { LessonPlayer } from './lesson-player.js';
+import { Plan } from './plan.js';
+import { Songs } from './songs.js';
+import { LESSONS, LESSON } from './lessons-data.js';
+import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,6 +28,10 @@ function applySettings() {
   metro.trainer = { enabled: m.trainer, step: m.trStep, every: m.trEvery, target: m.trTarget };
 }
 input.enableKeyboard();
+// O iPad pode suspender o áudio (ex.: app em segundo plano): qualquer toque volta a ativá-lo.
+for (const ev of ['pointerdown', 'touchend', 'keydown']) {
+  window.addEventListener(ev, () => { if (audio.ctx && audio.ctx.state !== 'running') audio.ctx.resume(); }, true);
+}
 
 // ---------------------------------------------------------------- jogadores / ecrã inicial
 let started = false;
@@ -80,17 +89,31 @@ function onPlayerChanged() {
   layoutMeter();
   updateTodayPill();
   $('playerPill').textContent = players.current()?.name || '—';
-  if ($('view-progress').classList.contains('active')) renderProgress();
+  if (lessonPlayer?.active) lessonPlayer.close();
+  showTab(currentTab);
 }
 
 // ---------------------------------------------------------------- separadores
+let currentTab = 'today';
+function showTab(name) {
+  if (name !== currentTab) {
+    // parar o que estiver a tocar no separador que se deixa
+    if (currentTab === 'practice' && metro.running) stopSession();
+    if (currentTab === 'lessons' && lessonPlayer.running) lessonPlayer.stop(false);
+    if (currentTab === 'songs') songs.hide();
+  }
+  currentTab = name;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x.dataset.tab === name));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+  if (name === 'today') plan.renderToday();
+  if (name === 'lessons' && !lessonPlayer.active) plan.renderLibrary();
+  if (name === 'songs') songs.show();
+  if (name === 'progress') renderProgress();
+  if (name === 'kit') renderDynamics();
+}
 $('tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]');
-  if (!b) return;
-  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
-  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + b.dataset.tab));
-  if (b.dataset.tab === 'progress') renderProgress();
-  if (b.dataset.tab === 'kit') renderDynamics();
+  if (b) showTab(b.dataset.tab);
 });
 
 // ---------------------------------------------------------------- estado da ligação
@@ -432,8 +455,13 @@ function drawLanes(now) {
   }
 }
 
+let metroTick = 0;
 function frame() {
   const now = performance.now();
+  if (metro.running) {
+    if (!metroTick) metroTick = now;
+    if (now - metroTick > 1000) { plan.addTime('metro', null, (now - metroTick) / 1000); metroTick = now; }
+  } else metroTick = 0;
   const q = metro.visual;
   while (q.length && q[0].t <= now) {
     const ev = q.shift();
@@ -667,14 +695,65 @@ function renderProgress() {
   const rows = (store.sessions || []).slice(0, 50).map(s => {
     const d = new Date(s.date);
     const bpm = s.bpmStart === s.bpmEnd ? s.bpmStart : `${s.bpmStart}→${s.bpmEnd}`;
-    return `<tr><td>${d.toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</td>
+    const what = s.type === 'lesson' ? `Lição · ${esc(s.title)}${s.stars != null ? ' ' + '★'.repeat(s.stars) : ''}` : s.type === 'song' ? `Música · ${esc(s.title)}` : 'Metrónomo';
+    return `<tr><td>${d.toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</td><td class="what">${what}</td>
       <td>${fmtDur(s.dur)}</td><td>${bpm}</td><td>${subShort[s.sub] || s.sub}${s.gap ? ' · pausas' : ''}</td>
       <td>${s.n}</td><td><b>${s.accuracy}%</b></td><td>${fmtMs(s.mean)}</td><td>±${s.sd} ms</td></tr>`;
   });
   $('sessTable').innerHTML = rows.length
-    ? `<tr><th>Quando</th><th>Duração</th><th>BPM</th><th>Grelha</th><th>Notas</th><th>Precisão</th><th>Desvio médio</th><th>Variação</th></tr>${rows.join('')}`
+    ? `<tr><th>Quando</th><th>O quê</th><th>Duração</th><th>BPM</th><th>Grelha</th><th>Notas</th><th>Precisão</th><th>Desvio médio</th><th>Variação</th></tr>${rows.join('')}`
     : '<tr><td class="hint">Ainda não há sessões. Vai a Prática, carrega em Começar e toca pelo menos 8 notas.</td></tr>';
 }
+
+// ---------------------------------------------------------------- módulos: lições, plano, músicas
+const ctx = {
+  audio, input, store, save,
+  addSession: (rec) => addSession(rec),
+};
+const lessonPlayer = new LessonPlayer({
+  ...ctx,
+  onPractice: (sec, lessonId) => plan.addTime('lesson', lessonId, sec),
+  onClose: () => { $('libHost').classList.remove('hidden'); plan.renderLibrary(); },
+  onNext: (lessonId, block) => {
+    if (block) {
+      const nb = plan.nextBlock();
+      lessonPlayer.close();
+      if (!nb) return showTab('today');
+      if (nb.kind === 'lesson' && nb.lesson) return openLesson(nb.lesson.id);
+      if (nb.kind === 'song') return showTab('songs');
+      return openMetroGap();
+    }
+    const L = LESSON[lessonId];
+    const same = LESSONS.filter(l => l.cat === L.cat);
+    const nxt = same[same.indexOf(L) + 1] || LESSONS[LESSONS.indexOf(L) + 1];
+    if (nxt) openLesson(nxt.id); else lessonPlayer.close();
+  },
+}, $('lessonHost'));
+const plan = new Plan({
+  store, save,
+  openLesson: (id) => openLesson(id),
+  openSongs: () => showTab('songs'),
+  openMetroGap: () => openMetroGap(),
+  songsCount: () => (store.songs || []).length,
+}, $('todayHost'), $('libHost'));
+const songs = new Songs({ ...ctx, onPractice: (sec) => plan.addTime('song', null, sec) }, $('songsHost'));
+
+function openLesson(id) {
+  showTab('lessons');
+  $('libHost').classList.add('hidden');
+  lessonPlayer.open(id, plan.blockFor(id));
+}
+function openMetroGap() {
+  store.metro.gap = true; metro.gap.enabled = true; save();
+  showTab('practice');
+  refreshPracticeControls();
+  $('gapBox').open = true;
+}
+
+// esquema de ligações
+$('wiringHost').innerHTML = wiringSvg();
+$('wiringSteps').innerHTML = WIRING_STEPS.map(([n, c, t]) => `<li><span class="wn" style="background:${c}">${n}</span><span>${t}</span></li>`).join('');
+$('wiringShop').innerHTML = SHOPPING.map(x => `<li>${x}</li>`).join('');
 
 // ---------------------------------------------------------------- arranque
 initPracticeControls();
@@ -685,4 +764,4 @@ setInterval(updateTodayPill, 5000);
 window.addEventListener('pagehide', () => save(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
 requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).has('debug')) window.__dc = { audio, input, metro, stats, store, players };
+if (new URLSearchParams(location.search).has('debug')) window.__dc = { audio, input, metro, stats, store, players, lessonPlayer, plan, songs, showTab };
