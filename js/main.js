@@ -3,7 +3,7 @@ import { InputHub } from './input.js';
 import { Metronome } from './metronome.js';
 import { PADS, PAD, LANES, DEFAULT_MAP, WIZARD_ORDER, kitSvg } from './kit.js';
 import { judge, SessionStats, consistencyLabel, coachTip, drawHistogram, DIFFICULTY } from './timing.js';
-import { store, players, save, dayKey, addPracticeSeconds, addSession, streak } from './storage.js';
+import { store, players, save, dayKey, addPracticeSeconds, addSession, streak, exportAll, importAll } from './storage.js';
 import { LessonPlayer } from './lesson-player.js';
 import { Plan } from './plan.js';
 import { Songs } from './songs.js';
@@ -11,7 +11,7 @@ import { LESSONS, LESSON, CATEGORIES, setCustom } from './lessons-data.js';
 import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 
-const VERSION = '2026.12.06';
+const VERSION = '2026.12.06b';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const audio = new AudioEngine();
@@ -805,6 +805,40 @@ $('wiringSteps').innerHTML = WIRING_STEPS.map(([n, c, t]) => `<li><span class="w
 $('wiringShop').innerHTML = SHOPPING.map(x => `<li>${x}</li>`).join('');
 
 // ---------------------------------------------------------------- arranque
+// cópia de segurança
+$('backupBtn').onclick = async () => {
+  save(true);
+  const text = exportAll();
+  const ta = $('backupText');
+  ta.value = text; ta.classList.remove('hidden');
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch { /* sem acesso à área de transferência */ }
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = `drumcoach-copia-${dayKey()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch { /* download não suportado */ }
+  $('backupMsg').textContent = copied ? 'Cópia feita e copiada para a área de transferência. Cola-a numa nota ou email para guardar.' : 'Cópia feita. Seleciona o texto acima e copia-o para uma nota.';
+};
+let restoreArmed = false;
+$('restoreBtn').onclick = () => {
+  const ta = $('backupText');
+  if (ta.classList.contains('hidden') || !ta.value.trim()) {
+    ta.value = ''; ta.classList.remove('hidden'); ta.focus();
+    $('backupMsg').textContent = 'Cola a cópia de segurança na caixa e toca em Restaurar outra vez.';
+    return;
+  }
+  if (!restoreArmed) {
+    restoreArmed = true;
+    $('backupMsg').textContent = 'Atenção: isto substitui todo o progresso atual neste iPad. Toca em Restaurar outra vez para confirmar.';
+    setTimeout(() => { restoreArmed = false; }, 5000);
+    return;
+  }
+  try { importAll(ta.value.trim()); location.reload(); }
+  catch { restoreArmed = false; $('backupMsg').textContent = 'Não consegui ler essa cópia. Confirma que colaste o texto completo.'; }
+};
+
 initPracticeControls();
 initPrefs();
 $('appVersion').textContent = VERSION;

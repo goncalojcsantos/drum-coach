@@ -91,6 +91,15 @@ export const players = {
   },
 };
 
+// Cópia de segurança (todos os jogadores e definições)
+export function exportAll() { return JSON.stringify({ app: 'drumcoach', v: 2, saved: new Date().toISOString(), state }); }
+export function importAll(text) {
+  const data = JSON.parse(text);
+  const st = data && data.app === 'drumcoach' ? data.state : null;
+  if (!st || !Array.isArray(st.players)) throw new Error('Ficheiro inválido');
+  localStorage.setItem(KEY, JSON.stringify(st));
+}
+
 export function dayKey(d = new Date()) {
   const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;

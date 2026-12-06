@@ -400,3 +400,5 @@ li.ok .chk { background: var(--perfect); border-color: var(--perfect); color: #0
 .howto-grid b { color: var(--text); }
 .c-p { color: var(--perfect); font-weight: 700; } .c-g { color: var(--good); font-weight: 700; } .c-o { color: var(--off); font-weight: 700; } .c-m { color: #a1a1aa; font-weight: 700; }
 @media (max-width: 1100px) { .howto-grid { grid-template-columns: 1fr 1fr; } }
+
+textarea.backup { width: 100%; margin-top: 10px; background: #20253f; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 12px ui-monospace, monospace; -webkit-user-select: text; user-select: text; }

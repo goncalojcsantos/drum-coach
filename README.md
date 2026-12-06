@@ -22,6 +22,7 @@ A drum practice web app for iPad and electronic drum kits (built around the Ales
 - **Kit:** live kit view and velocity/evenness statistics per pad.
 - **Progresso:** daily goal ring, streak, 14-day chart, totals, skills per category, session history.
 - **Players:** separate progress per player. The kit setup (pad map, calibration, songs, custom exercises) is shared.
+- **Backup:** Configurar → "Cópia de segurança" exports all players and settings as JSON (download + clipboard) and restores from pasted text. Data otherwise lives only in the iPad's browser storage.
 
 ## Development
 Serve the folder over HTTP (for example, `python -m http.server`). The keyboard plays the kit in test mode: Z kick, X snare, C hi-hat, V open hi-hat, A/S/D toms, Q crash, W ride. Add `?debug` to expose `window.__dc`.

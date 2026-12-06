@@ -234,6 +234,11 @@
             <select id="prefClick"><option value="beep">Bip</option><option value="wood">Bloco de madeira</option><option value="cow">Cowbell</option></select></div>
           <label class="tog"><input type="checkbox" id="prefMonitor"><span>O iPad também toca sons de bateria (normalmente é o módulo que toca)</span></label>
           <div class="hint small">Teste com teclado: Z bombo · X tarola · C hi-hat · V hi-hat aberto · A/S/D toms · Q crash · W ride</div>
+          <h2 class="mt">Cópia de segurança</h2>
+          <p class="hint">O progresso fica guardado só neste iPad. Faz uma cópia de vez em quando (guarda o ficheiro ou cola o texto numa nota).</p>
+          <div class="row"><button class="btn" id="backupBtn">Fazer cópia</button><button class="btn" id="restoreBtn">Restaurar</button></div>
+          <textarea id="backupText" class="backup hidden" rows="4" placeholder="Cola aqui a cópia de segurança e toca em Restaurar outra vez"></textarea>
+          <div class="hint small" id="backupMsg"></div>
           <div class="hint small">Versão <span id="appVersion"></span> · as atualizações chegam sozinhas (pode demorar até 10 minutos; fecha e abre a página).</div>
         </div>
       </div>
