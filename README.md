@@ -1,22 +1,43 @@
 # Drum Coach
 
-A drum practice app for iPad and the Alesis Nitro Mesh kit. It runs in a browser, has no build step, and stores data only on the device. The app text is in Portuguese (Portugal).
+A drum practice web app for iPad and electronic drum kits (built around the Alesis Nitro Mesh). It runs in a browser, has no build step and stores data only on the device. The app text is in Portuguese (Portugal).
+
+**Live:** https://goncalojcsantos.github.io/drum-coach/ · **Wiring diagram:** [wiring.html](https://goncalojcsantos.github.io/drum-coach/wiring.html)
 
 ## Running it on the iPad
-1. Host this folder on GitHub Pages (or any HTTPS host).
-2. On the iPad, open the page in the free **Web MIDI Browser** app. Safari can't read MIDI.
-3. Connect the module's USB-B port to the iPad. The iPad Pro has a single USB-C port, so plug a USB-C hub with USB-A and a 3.5 mm audio out into the iPad's own port. The Magic Keyboard's USB-C port only charges, so use it to keep the iPad powered. Run a 3.5 mm cable from the hub's audio out to the module's **AUX IN**, and plug wired headphones into the module.
-4. In the app, go to **Configurar** and run the pad setup and timing calibration.
+1. Open the URL above in the free **Web MIDI Browser** app. Safari can't read MIDI.
+2. Connect the cables as shown in `wiring.html`: a USB-C hub on the iPad, USB-A→USB-B to the module, 3.5 mm audio from the hub to the module's AUX IN, and headphones in the module. The Magic Keyboard's USB-C port only charges the iPad.
+3. In the app, go to **Configurar** and run the pad setup and timing calibration.
 
-## Features (Phase 1)
-- Players: each has their own goal, metronome settings, history and streak. Pad map and calibration are shared.
-- Metronome on the Web Audio clock: subdivisions, accent, count-in, gap click (*clique com pausas*), speed trainer, tap tempo.
-- Judges every hit against the grid: perfect/early/late, average offset (rushing/dragging), consistency, streak, histogram, coaching tips.
-- Scrolling timeline of hits per drum, plus a kit view with dynamics (velocity) statistics.
-- Pad setup wizard and latency calibration.
-- Progress: daily goal ring, 14-day chart, session history.
+## Features
+- **Hoje (daily plan):** a routine sized to each player's daily goal: warm-up rudiment, groove, reading, fills/dynamics, a song, and an inner-clock test. It advances automatically as lessons are completed, and gives coaching tips based on recent timing.
+- **Lições:** 50 lessons in 6 categories (fundamentals, rudiments, rock/pop grooves, fills, reading, dynamics) plus the player's own exercises.
+  - Real drum notation (SVG) and a scrolling note highway. A "De memória" view hides the notes.
+  - Every note is scored for drum and timing: perfect/early/late/missed/extra. Accents and ghost notes are checked for dynamics.
+  - Modes: play in time, or "Esperar por mim" (waits for the right drum). Auto-BPM, 4×/8×/∞ repetitions.
+  - Results with stars, a per-note heatmap on the notation, tips, records. "Completed" means 2 stars at 80% of the target tempo or faster; "mastered" means 3 stars at the target tempo.
+- **Exercise editor:** step grid (notes, accents, ghost notes, open hi-hat) with live notation preview and playback. Custom exercises are practised with full scoring, for example the teacher's homework or grooves from songs.
+- **Músicas (YouTube play-along):** song library, tap-to-sync from the snare (tempo and phase found by regression), verification click, fine nudge, A-B loop, 50–100% speed with optional speed-up on each loop, beat-level timing scoring and saved results. Uses the official embedded player (youtube-nocookie).
+- **Metrónomo:** subdivisions, accent, count-in, gap click, speed trainer, tap tempo, live timing meter and histogram, scrolling timeline.
+- **Kit:** live kit view and velocity/evenness statistics per pad.
+- **Progresso:** daily goal ring, streak, 14-day chart, totals, skills per category, session history.
+- **Players:** separate progress per player. The kit setup (pad map, calibration, songs, custom exercises) is shared.
 
 ## Development
-Serve the folder over HTTP (for example, `python -m http.server`) and open `http://localhost:8000`. The keyboard plays the kit in test mode: Z kick, X snare, C hi-hat, V open hi-hat, A/S/D toms, Q crash, W ride. Add `?debug` to the URL to expose `window.__dc` for testing.
+Serve the folder over HTTP (for example, `python -m http.server`). The keyboard plays the kit in test mode: Z kick, X snare, C hi-hat, V open hi-hat, A/S/D toms, Q crash, W ride. Add `?debug` to expose `window.__dc`.
 
-Code: `js/main.js` (UI), `js/metronome.js` (scheduler and grid), `js/timing.js` (judging and stats), `js/input.js` (MIDI, keyboard, touch), `js/audio.js` (clicks and synth drums), `js/storage.js` (players and persistence), `js/kit.js` (pads and note map).
+| File | Purpose |
+|---|---|
+| `js/main.js` | App shell, tabs, metronome screen, setup, progress |
+| `js/lessons-data.js` | Lesson library and pattern compiler |
+| `js/lesson-player.js` | Lesson engine (scoring, modes, highway, results) |
+| `js/notation.js` | SVG drum notation renderer |
+| `js/plan.js` | Daily plan and lesson library screens |
+| `js/songs.js` | YouTube play-along |
+| `js/editor.js` | Exercise editor |
+| `js/metronome.js` | Look-ahead scheduler on the Web Audio clock (grid) |
+| `js/timing.js` | Judging, session statistics, histogram |
+| `js/input.js` | MIDI, keyboard and touch input |
+| `js/audio.js` | Clicks, synth drums, audio↔performance clock |
+| `js/storage.js` | Players and persistence (localStorage) |
+| `js/wiring.js`, `wiring.html` | Wiring diagram |

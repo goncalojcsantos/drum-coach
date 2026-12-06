@@ -7,10 +7,11 @@ import { store, players, save, dayKey, addPracticeSeconds, addSession, streak } 
 import { LessonPlayer } from './lesson-player.js';
 import { Plan } from './plan.js';
 import { Songs } from './songs.js';
-import { LESSONS, LESSON, setCustom } from './lessons-data.js';
+import { LESSONS, LESSON, CATEGORIES, setCustom } from './lessons-data.js';
 import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 
+const VERSION = '2026.12.06';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const audio = new AudioEngine();
@@ -695,7 +696,31 @@ function renderProgress() {
     `<div class="bar"><div class="bar-v">${min || ''}</div><div class="bar-fill ${min >= goal ? 'met' : ''}" style="height:${(min / max) * 100}%"></div>
      <div class="bar-l">${'DSTQQSS'[d.getDay()]}</div></div>`).join('');
 
-  const subShort = { 1: '1/4', 2: '1/8', 3: 'Terc.', 4: '1/16' };
+  // resumo geral
+  const allSec = Object.values(days).reduce((a, b) => a + b, 0);
+  const daysPlayed = Object.values(days).filter(v => v >= 60).length;
+  const recs = store.lessons || {};
+  const core = LESSONS.filter(l => !l.custom);
+  const completed = core.filter(l => recs[l.id]?.completed).length;
+  const mastered = core.filter(l => recs[l.id]?.mastered).length;
+  const stars = core.reduce((a, l) => a + (recs[l.id]?.stars || 0), 0);
+  const songPlays = Object.values(store.songStats || {}).reduce((a, s) => a + s.plays, 0);
+  const hrs = allSec >= 3600 ? `${Math.floor(allSec / 3600)}h${String(Math.floor((allSec % 3600) / 60)).padStart(2, '0')}` : `${Math.floor(allSec / 60)} min`;
+  $('summaryCard').innerHTML = `<div class="sum-row">${[
+    [hrs, 'Tempo total de prática'], [daysPlayed, 'Dias com prática'], [`${completed}/${core.length}`, 'Lições concluídas'],
+    [mastered, 'Lições dominadas'], [`${stars}/${core.length * 3}`, 'Estrelas'], [songPlays, 'Sessões com músicas'],
+  ].map(([v, l]) => `<div class="stat"><div class="stat-v">${v}</div><div class="stat-l">${l}</div></div>`).join('')}</div>`;
+  $('skills').innerHTML = CATEGORIES.filter(c => c.id !== 'mine').map(c => {
+    const list = core.filter(l => l.cat === c.id);
+    const done = list.filter(l => recs[l.id]?.completed).length;
+    const played = list.filter(l => recs[l.id]);
+    const avg = played.length ? Math.round(played.reduce((a, l) => a + recs[l.id].best, 0) / played.length) : null;
+    return `<div class="skill"><div class="skill-name">${c.name}</div>
+      <div class="progress"><div style="width:${(done / list.length) * 100}%"></div></div>
+      <div class="sub">${done}/${list.length} concluídas${avg != null ? ` · precisão média ${avg}%` : ''}</div></div>`;
+  }).join('');
+
+  const subShort = { 1: '1/4', 2: '1/8', 3: 'Terc.', 4: '1/16', 6: '1/6' };
   const rows = (store.sessions || []).slice(0, 50).map(s => {
     const d = new Date(s.date);
     const bpm = s.bpmStart === s.bpmEnd ? s.bpmStart : `${s.bpmStart}→${s.bpmEnd}`;
@@ -706,7 +731,7 @@ function renderProgress() {
   });
   $('sessTable').innerHTML = rows.length
     ? `<tr><th>Quando</th><th>O quê</th><th>Duração</th><th>BPM</th><th>Grelha</th><th>Notas</th><th>Precisão</th><th>Desvio médio</th><th>Variação</th></tr>${rows.join('')}`
-    : '<tr><td class="hint">Ainda não há sessões. Vai a Prática, carrega em Começar e toca pelo menos 8 notas.</td></tr>';
+    : '<tr><td class="hint">Ainda não há sessões. Começa pelo plano de <b>Hoje</b>: cada lição, música ou metrónomo fica registado aqui.</td></tr>';
 }
 
 // ---------------------------------------------------------------- módulos: lições, plano, músicas
@@ -780,6 +805,7 @@ $('wiringShop').innerHTML = SHOPPING.map(x => `<li>${x}</li>`).join('');
 // ---------------------------------------------------------------- arranque
 initPracticeControls();
 initPrefs();
+$('appVersion').textContent = VERSION;
 renderPlayerList();
 onPlayerChanged();
 setInterval(updateTodayPill, 5000);

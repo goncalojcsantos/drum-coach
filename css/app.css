@@ -386,3 +386,12 @@ li.ok .chk { background: var(--perfect); border-color: var(--perfect); color: #0
 .ed-cell.m-g { background: #4c4f7a; color: #c7c9ff; }
 .ed-cell.m-o { background: #2dd4bf; color: #0f1220; }
 @media (max-width: 1100px) { .ed-opts { grid-template-columns: 1fr 1fr; } }
+
+.sum-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.skills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 22px; }
+.skill-name { font-weight: 700; margin-bottom: 6px; }
+.skill .sub { margin-top: 4px; }
+@media (max-width: 1100px) { .sum-row { grid-template-columns: repeat(3, 1fr); } .skills { grid-template-columns: 1fr 1fr; } }
+
+.notation-card.memory .notation > *:not(.st):not(.playhead):not(.bl):not(.ts):not([height="20"]) { opacity: 0; }
+.notation-card.memory::after { content: 'De memória: as notas estão escondidas'; display: block; text-align: center; color: #6b6f80; font-size: 13px; margin-top: -24px; padding-bottom: 6px; }

@@ -62,7 +62,7 @@ export class LessonPlayer {
           <div class="lc-opts">
             <div class="opt-group"><label>Modo</label><div class="seg" data-seg="mode"><button data-v="play">Tocar com tempo</button><button data-v="wait">Esperar por mim</button></div></div>
             <div class="opt-group"><label>Repetições</label><div class="seg" data-seg="reps"><button data-v="4">4×</button><button data-v="8">8×</button><button data-v="0">∞</button></div></div>
-            <div class="opt-group"><label>Ver</label><div class="seg" data-seg="view"><button data-v="both">Pauta + pistas</button><button data-v="notation">Pauta</button><button data-v="highway">Pistas</button></div></div>
+            <div class="opt-group"><label>Ver</label><div class="seg" data-seg="view"><button data-v="both">Pauta + pistas</button><button data-v="notation">Pauta</button><button data-v="highway">Pistas</button><button data-v="memory">De memória</button></div></div>
           </div>
           <div class="toggles">
             <label class="tog"><input type="checkbox" data-o="auto"><span>Auto-BPM (+5 quando acertas ≥ 90%)</span></label>
@@ -97,14 +97,18 @@ export class LessonPlayer {
         const key = seg.dataset.seg, v = key === 'reps' ? +b.dataset.v : b.dataset.v;
         if (this.running) this.stop(false);
         this.opts[key] = v;
+        this.saveOpts();
         this.syncOpts();
       });
     });
     this.host.querySelectorAll('[data-o]').forEach(cb => cb.addEventListener('change', () => {
       this.opts[cb.dataset.o] = cb.checked;
+      this.saveOpts();
       if (cb.dataset.o === 'click') this.m.silent = !cb.checked;
     }));
   }
+
+  saveOpts() { this.ctx.store.lessonOpts = { ...this.opts }; }
 
   syncOpts() {
     this.host.querySelectorAll('[data-seg]').forEach(seg => {
@@ -114,7 +118,8 @@ export class LessonPlayer {
     this.host.querySelectorAll('[data-o]').forEach(cb => cb.checked = !!this.opts[cb.dataset.o]);
     const v = this.opts.view, wait = this.opts.mode === 'wait';
     this.host.querySelector('.notation-card').classList.toggle('hidden', v === 'highway' && !wait);
-    this.host.querySelector('.highway-card').classList.toggle('hidden', v === 'notation' || wait);
+    this.host.querySelector('.highway-card').classList.toggle('hidden', v === 'notation' || v === 'memory' || wait);
+    this.host.querySelector('.notation-card').classList.toggle('memory', v === 'memory' && !wait);
     this.resizeHighway();
   }
 
@@ -132,6 +137,7 @@ export class LessonPlayer {
     }
     this.lanes = [...new Set(this.compiled.notes.map(n => PAD[n.pad].lane))].sort((a, b) => a - b);
     const rec = this.record();
+    if (this.ctx.store.lessonOpts) this.opts = { ...this.opts, ...this.ctx.store.lessonOpts };
     const cat = CATEGORIES.find(c => c.id === L.cat);
     this.r.cat.textContent = `${cat.name}${block ? ' · Plano de hoje: ' + block.name : ''}`;
     this.r.title.textContent = L.title;
@@ -417,6 +423,7 @@ export class LessonPlayer {
 
   showResults(res) {
     const L = this.lesson;
+    this.host.querySelector('.notation-card').classList.remove('memory');
     const r = this.r.results;
     let tip = '';
     if (res.mode === 'wait') {
@@ -457,7 +464,10 @@ export class LessonPlayer {
     }
     r.classList.remove('hidden');
   }
-  hideResults() { this.r.results.classList.add('hidden'); }
+  hideResults() {
+    this.r.results.classList.add('hidden');
+    if (this.opts.view === 'memory' && this.opts.mode !== 'wait') this.host.querySelector('.notation-card')?.classList.add('memory');
+  }
 
   // ------------------------------------------------------------ desenho
   resizeHighway() {

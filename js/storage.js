@@ -26,6 +26,7 @@ const PLAYER_DEFAULTS = {
   lessons: {},            // id da lição → { stars, best, bestBpm, plays, completed, mastered, last, stepAcc }
   plan: {},               // { date, spent: { blocoId: segundos } }
   songStats: {},          // id da música → { best, plays }
+  lessonOpts: null,       // últimas opções do leitor de lições
 };
 
 const DEVICE_KEYS = new Set(Object.keys(DEVICE_DEFAULTS));
