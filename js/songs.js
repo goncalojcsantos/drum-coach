@@ -2,6 +2,7 @@
 
 import { judge, SessionStats, coachTip } from './timing.js';
 import { FeedbackPanel, fmtMs, fmtDur, esc } from './ui.js';
+import { ChartPanel } from './chart-ui.js';
 
 const RATES = [0.5, 0.75, 0.9, 1];
 
@@ -64,6 +65,7 @@ export class Songs {
     this.taps = [];
     this.visible = false;
     this.buildDom();
+    this.chartPanel = new ChartPanel(this, this.r.chartCard);
     ctx.input.onHit((h) => this.onHit(h));
     requestAnimationFrame(() => this.frame());
   }
@@ -100,6 +102,7 @@ export class Songs {
               <div class="tip" data-r="tip">Carrega em ▶ e toca com a música. Cada nota é comparada com o tempo da música.</div>
             </div>
           </div>
+          <div class="card chart-card hidden" data-r="chartCard"></div>
           <div class="card song-controls hidden" data-r="controls">
             <div class="row sc-transport">
               <button class="btn" data-a="back5">−5 s</button>
@@ -173,7 +176,7 @@ export class Songs {
       return `<div class="song-item ${this.song?.id === s.id ? 'on' : ''}" data-song="${s.id}">
         <img src="https://i.ytimg.com/vi/${s.videoId}/default.jpg" alt="" loading="lazy">
         <div class="si-text"><div class="si-title">${esc(s.title)}</div>
-          <div class="sub">${s.bpm ? Math.round(s.bpm) + ' BPM' : 'por sincronizar'}${st ? ` · melhor ${st.best}%` : ''}</div></div>
+          <div class="sub">${s.chart ? 'com pauta' + (s.chartSync ? '' : ' (por sincronizar)') : s.bpm ? Math.round(s.bpm) + ' BPM' : 'por sincronizar'}${st ? ` · melhor ${st.best}%` : ''}</div></div>
         <button class="si-del" data-del="${s.id}" title="Remover">×</button>
       </div>`;
     }).join('') : '<div class="hint">Ainda não tens músicas. Adiciona a primeira em baixo.</div>';
@@ -198,7 +201,7 @@ export class Songs {
   remove(id, btn) {
     if (!btn.classList.contains('armed')) { btn.classList.add('armed'); btn.textContent = 'apagar?'; setTimeout(() => { btn.classList.remove('armed'); btn.textContent = '×'; }, 3000); return; }
     this.saveSongs(this.songs.filter(s => s.id !== id));
-    if (this.song?.id === id) { this.song = null; this.player?.stopVideo?.(); this.r.controls.classList.add('hidden'); this.r.fbCard.classList.add('hidden'); this.r.empty.classList.remove('hidden'); }
+    if (this.song?.id === id) { this.song = null; this.chartPanel.load(); this.player?.stopVideo?.(); this.r.controls.classList.add('hidden'); this.r.fbCard.classList.add('hidden'); this.r.empty.classList.remove('hidden'); }
     this.renderLibrary();
   }
 
@@ -213,6 +216,7 @@ export class Songs {
     this.r.controls.classList.remove('hidden');
     this.r.fbCard.classList.remove('hidden');
     this.syncSegs();
+    this.chartPanel.load();
     this.renderSync();
     this.renderLoop();
     this.buildDots();
@@ -259,7 +263,7 @@ export class Songs {
     if (st === 1) {
       // título real do vídeo
       const d = this.player.getVideoData?.();
-      if (d?.title && this.song && this.song.title === 'Música nova') { this.song.title = d.title; this.saveSongs(); this.renderLibrary(); }
+      if (d?.title && this.song && this.song.title === 'Música nova') { this.song.title = d.title; this.saveSongs(); this.renderLibrary(); if (!this.song.chart) this.chartPanel.render(); }
       if (!this.stats.count) { this.fb.clear(); this.sessionStart = performance.now(); }
       this.ctx.audio.ensure();
     }
@@ -296,6 +300,7 @@ export class Songs {
   renderSync() {
     const s = this.song; if (!s) return;
     if (this.syncing) return;
+    if (this.chartPanel?.synced) { this.r.syncMsg.innerHTML = 'Esta música tem <b>pauta sincronizada</b>: cada nota é avaliada pela pauta. A sincronização por tempos (em cima) só é usada em músicas sem pauta.'; return; }
     this.r.syncMsg.innerHTML = this.synced
       ? `Sincronizado: <b>${Math.round(s.bpm * 10) / 10} BPM</b>${s.nudge ? ` · ajuste ${s.nudge > 0 ? '+' : ''}${s.nudge} ms` : ''}. Liga o <b>clique de verificação</b> para confirmar que bate certo com a música.`
       : 'Antes de tocar, <b>sincroniza</b>: carrega em Sincronizar, põe a música a tocar e bate na <b>tarola</b> (ou no botão Tap) em cada tempo, pelo menos 8 vezes, a começar num "1".';
@@ -400,6 +405,7 @@ export class Songs {
       if (['snare', 'kick', 'rim'].includes(hit.pad)) this.tap(hit.time, true);
       return;
     }
+    if (this.chartPanel.onHit(hit)) return;
     if (!this.synced || !this.clock.playing) return;
     const v = this.clock.at(hit.time - this.ctx.store.calibMs);
     const pos = this.gridPos(v) * (this.song.grid || 2);
@@ -414,14 +420,19 @@ export class Songs {
 
   finalize() {
     const s = this.stats.summary();
-    if (s && s.n >= 16 && this.song) {
+    const cs = this.chartPanel.summary();
+    this.chartPanel.resetCounts();
+    if (cs && s) s.accuracy = cs.accuracy;
+    if (s && (s.n >= 16 || cs) && this.song) {
+      const songBpm = this.song.bpm || (this.chartPanel.chart ? this.chartPanel.chart.bpm / (this.song.chartSync?.scale || 1) : 0);
       const rec = {
         type: 'song', title: this.song.title, songId: this.song.id, date: new Date().toISOString(),
         dur: Math.round((performance.now() - (this.sessionStart || performance.now())) / 1000),
-        bpmStart: Math.round(this.song.bpm * (this.song.rate || 1)), bpmEnd: Math.round(this.song.bpm * (this.song.rate || 1)),
+        bpmStart: Math.round(songBpm * (this.song.rate || 1)), bpmEnd: Math.round(songBpm * (this.song.rate || 1)),
         beats: this.song.beats, sub: this.song.grid, n: s.n, accuracy: Math.round(s.accuracy), mean: Math.round(s.mean), sd: Math.round(s.sd),
         perfect: Math.round(s.perfect * 100), bestStreak: this.stats.bestStreak,
       };
+      if (cs) Object.assign(rec, { chart: true, notes: cs.notes, notesHit: cs.hit, misses: cs.misses, extras: cs.extras });
       this.ctx.addSession(rec);
       const st = this.ctx.store.songStats || {};
       const cur = st[this.song.id] || { best: 0, plays: 0 };
@@ -429,7 +440,9 @@ export class Songs {
       if ((this.song.rate || 1) === 1) cur.best = Math.max(cur.best, rec.accuracy);
       st[this.song.id] = cur;
       this.ctx.store.songStats = st;
-      this.r.tip.textContent = `Sessão guardada: ${rec.accuracy}% de precisão, desvio médio ${fmtMs(rec.mean)}. ${coachTip(s)}`;
+      this.r.tip.textContent = cs
+        ? `Sessão guardada: ${rec.accuracy}% · acertaste ${cs.hit} de ${cs.notes} notas da pauta${cs.extras ? `, ${cs.extras} a mais` : ''}. Desvio médio ${fmtMs(rec.mean)}.`
+        : `Sessão guardada: ${rec.accuracy}% de precisão, desvio médio ${fmtMs(rec.mean)}. ${coachTip(s)}`;
       this.renderLibrary();
     }
     this.stats.reset();
@@ -444,6 +457,7 @@ export class Songs {
     const v = this.clock.at(now);
     const dur = this.player.getDuration?.() || 0;
     this.r.time.textContent = `${fmtDur(v)} / ${fmtDur(dur)}`;
+    this.chartPanel.frame(now);
     if (!this.clock.playing) { this.lastTick = now; return; }
 
     // tempo de prática

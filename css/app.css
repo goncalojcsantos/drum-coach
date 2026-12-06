@@ -402,3 +402,17 @@ li.ok .chk { background: var(--perfect); border-color: var(--perfect); color: #0
 @media (max-width: 1100px) { .howto-grid { grid-template-columns: 1fr 1fr; } }
 
 textarea.backup { width: 100%; margin-top: 10px; background: #20253f; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 12px ui-monospace, monospace; -webkit-user-select: text; user-select: text; }
+
+/* pauta de bateria nas músicas */
+.chart-card h2 { margin: 0; }
+.chart-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.chart-head .chart-tools { margin-left: auto; }
+.chart-steps { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.chart-steps .cs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; line-height: 1.5; }
+.filebtn { cursor: pointer; }
+.chart-sync { margin-top: 10px; align-items: center; }
+.chart-nt { margin-top: 10px; border-radius: 10px; }
+.chart-bar { color: #555; font-size: 13px; padding: 2px 4px; }
+.chart-hw { margin-top: 8px; border-radius: 10px; background: rgba(0,0,0,.18); }
+
+a.btn, label.btn { display: inline-block; text-decoration: none; }
