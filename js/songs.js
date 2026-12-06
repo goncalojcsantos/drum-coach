@@ -113,6 +113,7 @@ export class Songs {
               <button class="btn" data-a="loopA">A</button>
               <button class="btn" data-a="loopB">B</button>
               <button class="btn" data-a="loopClear">Sem loop</button>
+              <label class="tog"><input type="checkbox" data-r="ramp"><span>Acelerar a cada volta</span></label>
               <span class="sub" data-r="loopInfo">Marca o início (A) e o fim (B) da parte que queres repetir.</span>
             </div>
             <div class="row sc-sync">
@@ -225,7 +226,7 @@ export class Songs {
           videoId: s.videoId,
           playerVars: { playsinline: 1, rel: 0, modestbranding: 1, controls: 1, fs: 0 },
           events: {
-            onReady: () => { this.clock.player = this.player; this.applySongToPlayer(); },
+            onReady: () => { this.clock.player = this.player; this.renderRates(); this.applySongToPlayer(); },
             onStateChange: (e) => this.onState(e.data),
             onError: (e) => this.onError(e.data),
           },
@@ -237,6 +238,14 @@ export class Songs {
     } catch {
       this.r.syncMsg.textContent = 'Não foi possível ligar ao YouTube. Verifica a ligação à internet.';
     }
+  }
+
+  // Velocidades que o player suporta (entre 50% e 100%)
+  renderRates() {
+    const av = (this.player.getAvailablePlaybackRates?.() || RATES).filter(r => r >= 0.5 && r <= 1);
+    this.rates = av.length ? av : [1];
+    this.r.rates.innerHTML = this.rates.map(r => `<button data-v="${r}">${Math.round(r * 100)}%</button>`).join('');
+    this.syncSegs();
   }
 
   applySongToPlayer() {
@@ -443,7 +452,16 @@ export class Songs {
 
     // loop A-B
     const s = this.song;
-    if (s.loopA != null && s.loopB != null && v >= s.loopB) { this.player.seekTo(s.loopA, true); this.lastClickK = null; return; }
+    if (s.loopA != null && s.loopB != null && v >= s.loopB) {
+      this.player.seekTo(s.loopA, true);
+      this.lastClickK = null;
+      // treino de velocidade no loop: sobe para a velocidade seguinte a cada volta
+      if (this.r.ramp.checked && this.rates) {
+        const nextRate = this.rates.find(r => r > (s.rate || 1) + 1e-6);
+        if (nextRate) { this.player.setPlaybackRate(nextRate); s.rate = nextRate; this.saveSongs(); this.syncSegs(); this.fb.message(`Velocidade ${Math.round(nextRate * 100)}%`, 'perfect'); }
+      }
+      return;
+    }
 
     if (!this.synced || this.syncing) return;
     const beat = 60 / s.bpm, beats = s.beats || 4;

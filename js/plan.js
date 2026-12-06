@@ -61,8 +61,13 @@ export class Plan {
   blocks() {
     const goal = this.ctx.store.goal || 20;
     const plan = this.today();
-    return BLOCKS.map(b => {
-      const mins = Math.max(2, Math.round(goal * b.frac));
+    const minsOf = BLOCKS.map(b => Math.max(2, Math.round(goal * b.frac)));
+    // a música absorve o arredondamento para o total bater certo com o objetivo
+    const diff = goal - minsOf.reduce((a, b) => a + b, 0);
+    const si = BLOCKS.findIndex(b => b.id === 'song');
+    minsOf[si] = Math.max(2, minsOf[si] + diff);
+    return BLOCKS.map((b, i) => {
+      const mins = minsOf[i];
       const spent = plan.spent[b.id] || 0;
       const lesson = b.kind === 'lesson' ? LESSON[plan.lessons[b.id]] : null;
       return { ...b, mins, spent, done: spent >= mins * 60, lesson };
@@ -113,6 +118,7 @@ export class Plan {
           </div>
           ${next ? `<button class="btn primary xl" data-block="${next.id}">${spent > 0 ? 'Continuar' : 'Começar'}: ${esc(next.name)} ›</button>` : '<div class="done-badge">Muito bem. Volta amanhã para um plano novo.</div>'}
         </div>
+        ${this.setupCard()}
         <div class="card blocks">
           ${blocks.map((b, i) => `
             <div class="block ${b.done ? 'done' : ''} ${next && next.id === b.id ? 'current' : ''}" data-block="${b.id}">
@@ -132,6 +138,21 @@ export class Plan {
           <div class="hint">O plano adapta-se: quando concluis uma lição (2 estrelas a 80% do andamento alvo), o plano seguinte já traz a próxima.</div>
         </div>
       </div>`;
+  }
+
+  setupCard() {
+    const st = this.ctx.setupStatus?.();
+    if (!st || this.ctx.store.setupDismissed || (st.connected && st.padsDone && st.calibDone)) return '';
+    const item = (ok, txt) => `<li class="${ok ? 'ok' : ''}"><span class="chk">${ok ? '✓' : ''}</span><span>${txt}</span></li>`;
+    return `<div class="card setup-steps">
+      <div class="row-between"><h2>Primeiros passos</h2><button class="btn sm" data-setup="dismiss">Esconder</button></div>
+      <ol>
+        ${item(st.connected, 'Ligar os cabos (vê o <b>esquema de ligações</b>) e o kit aparecer como <b>Kit ligado</b>')}
+        ${item(st.padsDone, '<b>Configurar pads</b>: bater em cada pad quando pedido (30 s)')}
+        ${item(st.calibDone, '<b>Calibrar o tempo</b>: 16 pancadas na tarola com o clique')}
+      </ol>
+      <button class="btn primary" data-setup="open">Ir para Configurar ›</button>
+    </div>`;
   }
 
   lessonBadge(l) {
@@ -177,6 +198,12 @@ export class Plan {
   }
 
   onClick(e) {
+    const su = e.target.closest('[data-setup]');
+    if (su) {
+      if (su.dataset.setup === 'dismiss') { this.ctx.store.setupDismissed = true; this.renderToday(); }
+      else this.ctx.openSetup?.();
+      return;
+    }
     const lb = e.target.closest('[data-lesson]');
     if (lb) return this.ctx.openLesson(lb.dataset.lesson);
     const bb = e.target.closest('[data-block]');

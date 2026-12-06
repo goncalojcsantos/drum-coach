@@ -118,6 +118,7 @@ $('tabs').addEventListener('click', (e) => {
 
 // ---------------------------------------------------------------- estado da ligação
 input.onStatus(updateConn);
+input.onStatus(() => { if (currentTab === 'today') { try { plan.renderToday(); } catch { /* ainda a arrancar */ } } });
 function updateConn(status, names) {
   const pill = $('midiPill'), st = $('connStatus'), help = $('connHelp');
   pill.className = 'pill'; st.className = 'conn-status';
@@ -611,6 +612,7 @@ function calibHit(hit) {
       calibStop(`As pancadas ficaram irregulares (±${Math.round(sd)} ms). Tenta outra vez, focado em bater exatamente com o clique. A correção mantém-se em <b>${store.calibMs} ms</b>.`);
     } else {
       store.calibMs = Math.round(med);
+      store.calibDone = true;
       calibStop(`Feito! Correção definida para <b>${store.calibMs} ms</b> (variação ±${Math.round(sd)} ms).`);
     }
   }
@@ -735,6 +737,8 @@ const plan = new Plan({
   openSongs: () => showTab('songs'),
   openMetroGap: () => openMetroGap(),
   songsCount: () => (store.songs || []).length,
+  setupStatus: () => ({ connected: input.status === 'connected', padsDone: !!store.noteMap, calibDone: !!store.calibDone }),
+  openSetup: () => showTab('setup'),
 }, $('todayHost'), $('libHost'));
 const songs = new Songs({ ...ctx, onPractice: (sec) => plan.addTime('song', null, sec) }, $('songsHost'));
 

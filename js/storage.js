@@ -10,6 +10,8 @@ const DEVICE_DEFAULTS = {
   calibMs: 0,             // correção de tempo (positivo = pancadas registadas atrasadas)
   noteMap: null,          // mapa nota→pad da configuração de pads (null = predefinido)
   songs: [],              // biblioteca de músicas do YouTube (partilhada)
+  calibDone: false,
+  setupDismissed: false,
 };
 
 const PLAYER_DEFAULTS = {

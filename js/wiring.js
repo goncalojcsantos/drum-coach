@@ -39,7 +39,7 @@ export function wiringSvg({ light = false } = {}) {
 
   <!-- porta USB-C do iPad + hub -->
   <rect x="530" y="135" width="8" height="20" rx="3" fill="${ink}"/>
-  <text x="534" y="125" text-anchor="middle" font-size="11" fill="${muted}">USB-C do iPad</text>
+  <text x="556" y="210" text-anchor="middle" font-size="11" fill="${muted}">USB-C</text><text x="556" y="223" text-anchor="middle" font-size="11" fill="${muted}">do iPad</text>
   <path d="M538 145 L566 145" stroke="${ink}" stroke-width="6"/>
   ${badge(552, 172, 2, '#6b7280')}
   <rect x="566" y="110" width="112" height="78" rx="12" fill="${box}" stroke="${ink}" stroke-width="2.5"/>
@@ -55,7 +55,7 @@ export function wiringSvg({ light = false } = {}) {
   ${port(770, 130, 'USB', 'start', 12)}
   ${port(770, 175, 'AUX IN', 'start', 12)}
   ${port(770, 220, 'PHONES', 'start', 12)}
-  <text x="875" y="352" text-anchor="middle" font-size="11" fill="${muted}">(portas na parte de trás/lateral do módulo)</text>
+  <text x="875" y="242" text-anchor="middle" font-size="10" fill="${muted}">(portas na parte de trás/lateral)</text>
 
   <!-- 3: USB-A → USB-B -->
   <path d="M678 130 C 720 130, 720 130, 765 130" stroke="${C.usb}" stroke-width="5" fill="none"/>

@@ -348,3 +348,15 @@ td.what { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 .song-fb-card .stat-v { font-size: 20px; }
 .song-fb-card .tip { font-size: 13px; }
 @media (max-width: 1100px) { .song-top { grid-template-columns: 1fr; } }
+
+.st-on { color: var(--good); }
+.st-off { color: #3a4166; }
+.res-stars .st-off { color: #3a4166; }
+
+.setup-steps { grid-column: 1 / -1; border-color: var(--good); }
+.setup-steps ol { list-style: none; padding: 0; margin: 6px 0 12px; }
+.setup-steps li { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 15px; color: var(--muted); }
+.setup-steps li b { color: var(--text); }
+.setup-steps li.ok { color: var(--perfect); }
+.chk { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font-weight: 900; }
+li.ok .chk { background: var(--perfect); border-color: var(--perfect); color: #0f1220; }

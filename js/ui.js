@@ -10,7 +10,7 @@ export function fmtMs(v) {
   return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + ' ms';
 }
 export function fmtDur(sec) { sec = Math.round(sec); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
-export function starStr(n, max = 3) { return '★'.repeat(n) + '☆'.repeat(Math.max(0, max - n)); }
+export function starStr(n, max = 3) { return `<span class="st-on">${'★'.repeat(n)}</span><span class="st-off">${'★'.repeat(Math.max(0, max - n))}</span>`; }
 export function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 
 // Painel de feedback: palavra de avaliação, medidor de desvio e 4 estatísticas.
