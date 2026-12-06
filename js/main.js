@@ -781,11 +781,13 @@ function openEditor(L = null) {
   showTab('lessons');
   if (lessonPlayer.active) lessonPlayer.close();
   $('libHost').classList.add('hidden');
+  $('view-lessons').scrollTop = 0;
   editor.open(L);
 }
 
 function openLesson(id) {
   $('editorHost').classList.add('hidden');
+  $('view-lessons').scrollTop = 0;
   showTab('lessons');
   $('libHost').classList.add('hidden');
   lessonPlayer.open(id, plan.blockFor(id));

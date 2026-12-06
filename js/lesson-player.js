@@ -265,6 +265,8 @@ export class LessonPlayer {
       if (a <= win && a < bestAbs) { best = e; bestAbs = a; }
     }
     if (!best) {
+      // o pedal do hi-hat a fechar (ex.: depois de um hi-hat aberto) não conta como nota a mais
+      if (grp === 'hp') return;
       if (this.gridLog.length) { this.extras++; this.fb.message('NOTA A MAIS', 'off', PAD[hit.pad].name); }
       return;
     }
@@ -352,6 +354,7 @@ export class LessonPlayer {
   waitHit(hit) {
     const g = PAD_GROUP[hit.pad];
     const n = this.remaining.get(g);
+    if (!n && g === 'hp') return;
     if (!n) {
       this.errors++;
       this.fb.message('ERRADO', 'off', PAD[hit.pad].name);
