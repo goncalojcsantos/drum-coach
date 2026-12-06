@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0f1220">
+  <title>Drum Coach</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">DRUM<span>COACH</span></div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="practice" class="active">Prática</button>
+      <button data-tab="kit">Kit</button>
+      <button data-tab="progress">Progresso</button>
+      <button data-tab="setup">Configurar</button>
+    </nav>
+    <div class="status">
+      <span class="pill" id="todayPill" title="Prática hoje">0 min hoje</span>
+      <span class="pill" id="midiPill">● Sem kit</span>
+      <button class="pill player-pill" id="playerPill">—</button>
+    </div>
+  </header>
+
+  <!-- Ecrã inicial: escolher jogador (o toque também desbloqueia o áudio no iPad) -->
+  <div class="overlay" id="startOverlay">
+    <div class="overlay-card">
+      <div class="logo">DRUM<span>COACH</span></div>
+      <p>Quem vai tocar?</p>
+      <div class="player-list" id="playerList"></div>
+      <div class="row new-player">
+        <input type="text" id="newPlayerName" placeholder="Novo jogador" maxlength="20">
+        <button class="btn" id="addPlayerBtn">Adicionar</button>
+      </div>
+      <p class="hint" id="startHint"></p>
+    </div>
+  </div>
+
+  <main>
+    <!-- ================= PRÁTICA ================= -->
+    <section class="view active" id="view-practice">
+      <div class="practice-grid">
+        <div class="card metro">
+          <div class="bpm-row">
+            <button class="btn round" id="bpmDown">−</button>
+            <div class="bpm-display">
+              <div class="bpm-value" id="bpmValue">90</div>
+              <div class="bpm-label">BPM</div>
+            </div>
+            <button class="btn round" id="bpmUp">+</button>
+          </div>
+          <input type="range" id="bpmSlider" min="30" max="240" value="90">
+          <div class="beat-dots" id="beatDots"></div>
+          <div class="row">
+            <button class="btn primary xl grow" id="playBtn">▶ Começar</button>
+            <button class="btn" id="tapBtn">Tap</button>
+          </div>
+
+          <div class="opt-group">
+            <label>Tempos por compasso</label>
+            <div class="seg" id="segBeats">
+              <button data-v="2">2</button><button data-v="3">3</button><button data-v="4" class="on">4</button><button data-v="5">5</button><button data-v="6">6</button><button data-v="7">7</button>
+            </div>
+          </div>
+          <div class="opt-group">
+            <label>Grelha (onde és avaliado)</label>
+            <div class="seg" id="segSub">
+              <button data-v="1">♩ 1/4</button><button data-v="2" class="on">♪ 1/8</button><button data-v="3">Tercina</button><button data-v="4">♬ 1/16</button>
+            </div>
+          </div>
+          <div class="toggles">
+            <label class="tog"><input type="checkbox" id="optAccent" checked><span>Acentuar o 1</span></label>
+            <label class="tog"><input type="checkbox" id="optSubClick"><span>Clique em todas as notas da grelha</span></label>
+            <label class="tog"><input type="checkbox" id="optCountIn" checked><span>Contagem de 1 compasso</span></label>
+          </div>
+
+          <details class="adv" id="gapBox">
+            <summary><label class="tog inline"><input type="checkbox" id="optGap"><span>Clique com pausas</span></label> <span class="sub">testa o teu relógio interno</span></summary>
+            <div class="adv-body">
+              O clique toca durante <select id="gapPlay"><option>1</option><option selected>2</option><option>4</option></select> compassos
+              e fica em silêncio durante <select id="gapMute"><option>1</option><option selected>2</option><option>4</option></select>. Continua a tocar durante o silêncio!
+            </div>
+          </details>
+          <details class="adv" id="trainerBox">
+            <summary><label class="tog inline"><input type="checkbox" id="optTrainer"><span>Treino de velocidade</span></label> <span class="sub">acelera enquanto tocas</span></summary>
+            <div class="adv-body">
+              Mais <select id="trStep"><option>2</option><option selected>5</option><option>10</option></select> BPM
+              a cada <select id="trEvery"><option>2</option><option selected>4</option><option>8</option></select> compassos,
+              até <input type="number" id="trTarget" value="140" min="40" max="240"> BPM.
+            </div>
+          </details>
+        </div>
+
+        <div class="card feedback">
+          <div class="judge" id="judge"><span class="judge-word">Pronto</span><span class="judge-ms"></span></div>
+          <div class="meter" id="meter">
+            <div class="zone off-l"></div><div class="zone good-l"></div><div class="zone perfect"></div><div class="zone good-r"></div><div class="zone off-r"></div>
+            <div class="meter-center"></div>
+            <div class="meter-labels"><span>ADIANTADO</span><span>NO TEMPO</span><span>ATRASADO</span></div>
+          </div>
+          <div class="stats">
+            <div class="stat"><div class="stat-v" id="stAcc">–</div><div class="stat-l">Precisão</div></div>
+            <div class="stat"><div class="stat-v" id="stAvg">–</div><div class="stat-l">Desvio médio</div></div>
+            <div class="stat"><div class="stat-v" id="stSd">–</div><div class="stat-l">Consistência</div></div>
+            <div class="stat"><div class="stat-v" id="stStreak">0</div><div class="stat-l">Sequência</div></div>
+          </div>
+          <div class="tip" id="liveTip">Liga o metrónomo e toca com ele. Cada nota é comparada com a grelha.</div>
+          <canvas id="histo" class="histo"></canvas>
+        </div>
+
+        <div class="card lanes-card">
+          <canvas id="lanes" class="lanes"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= KIT ================= -->
+    <section class="view" id="view-kit">
+      <div class="kit-grid">
+        <div class="card kit-card">
+          <div id="kitSvgHost"></div>
+          <p class="hint center">Bate em qualquer pad (ou toca aqui no ecrã). A cor acende conforme a força.</p>
+        </div>
+        <div class="card">
+          <h2>Dinâmica</h2>
+          <p class="hint">Força (velocity, 1–127) e <b>regularidade</b> das últimas 16 pancadas em cada pad. Pancadas regulares = barra estreita.</p>
+          <div id="dynTable" class="dyn-table"></div>
+          <button class="btn" id="dynReset">Limpar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= PROGRESSO ================= -->
+    <section class="view" id="view-progress">
+      <div class="progress-grid">
+        <div class="card goal-card">
+          <div class="ring-wrap">
+            <svg viewBox="0 0 120 120" class="ring"><circle cx="60" cy="60" r="50" class="ring-bg"/><circle cx="60" cy="60" r="50" class="ring-fg" id="goalRing"/></svg>
+            <div class="ring-text"><div id="goalMin">0</div><div class="sub" id="goalOf">de 20 min</div></div>
+          </div>
+          <div class="streak"><span id="streakNum">0</span> dias seguidos</div>
+        </div>
+        <div class="card">
+          <h2>Últimos 14 dias</h2>
+          <div class="bars" id="dayBars"></div>
+        </div>
+        <div class="card wide">
+          <h2>Sessões</h2>
+          <div class="table-wrap"><table class="sessions" id="sessTable"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CONFIGURAR ================= -->
+    <section class="view" id="view-setup">
+      <div class="setup-grid">
+        <div class="card">
+          <h2>1. Ligar o kit</h2>
+          <div id="connStatus" class="conn-status">Não ligado</div>
+          <button class="btn primary" id="connectBtn">Ligar</button>
+          <div id="connHelp" class="help"></div>
+        </div>
+
+        <div class="card">
+          <h2>2. Configurar pads</h2>
+          <p class="hint">Ensina à app qual é cada pad. Bates em cada um quando for pedido (cerca de 30 segundos).</p>
+          <div id="wizard" class="wizard hidden">
+            <div class="wiz-prompt" id="wizPrompt"></div>
+            <div class="wiz-kit" id="wizKit"></div>
+            <div class="wiz-progress" id="wizProgress"></div>
+            <div class="row"><button class="btn" id="wizSkip">Saltar este pad</button><button class="btn" id="wizCancel">Cancelar</button></div>
+          </div>
+          <div class="row"><button class="btn primary" id="wizStart">Configurar pads</button><button class="btn" id="mapReset">Repor predefinição</button></div>
+          <div class="monitor"><b>Última nota MIDI:</b> <span id="midiMon">–</span></div>
+        </div>
+
+        <div class="card">
+          <h2>3. Calibrar o tempo</h2>
+          <p class="hint">Corrige o atraso dos auscultadores, do iPad e do cabo. Bate na tarola <b>exatamente</b> com cada clique, 16 vezes. Repete se mudares de auscultadores ou de ligação.</p>
+          <div class="calib" id="calibBox">Correção atual: <b id="calibVal">0 ms</b></div>
+          <div class="calib-dots" id="calibDots"></div>
+          <div class="row"><button class="btn primary" id="calibStart">Calibrar</button><button class="btn" id="calibReset">Repor</button></div>
+        </div>
+
+        <div class="card">
+          <h2>Jogador: <span id="prefPlayerTitle"></span></h2>
+          <div class="pref"><label>Nome</label><input type="text" id="prefName" maxlength="20"></div>
+          <div class="pref"><label>Objetivo diário (minutos)</label><input type="number" id="prefGoal" min="5" max="120" step="5"></div>
+          <div class="pref"><label>Exigência de tempo</label>
+            <select id="prefDiff"><option value="relaxed">Descontraído (±30 ms)</option><option value="normal">Normal (±20 ms)</option><option value="pro">Pro (±12 ms)</option></select></div>
+          <div class="row"><button class="btn danger" id="delPlayer">Apagar jogador</button></div>
+          <h2 class="mt">Som (partilhado)</h2>
+          <div class="pref"><label>Volume do clique</label><input type="range" id="prefVol" min="0" max="1" step="0.05"></div>
+          <div class="pref"><label>Som do clique</label>
+            <select id="prefClick"><option value="beep">Bip</option><option value="wood">Bloco de madeira</option><option value="cow">Cowbell</option></select></div>
+          <label class="tog"><input type="checkbox" id="prefMonitor"><span>O iPad também toca sons de bateria (normalmente é o módulo que toca)</span></label>
+          <div class="hint small">Teste com teclado: Z bombo · X tarola · C hi-hat · V hi-hat aberto · A/S/D toms · Q crash · W ride</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Resumo da sessão -->
+  <div class="overlay hidden" id="summary">
+    <div class="overlay-card wide">
+      <h1 id="sumTitle">Sessão terminada</h1>
+      <div class="sub" id="sumSub"></div>
+      <div class="stats big" id="sumStats"></div>
+      <p class="tip" id="sumTip"></p>
+      <canvas id="sumHisto" class="histo"></canvas>
+      <button class="btn primary xl" id="sumClose">Continuar</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

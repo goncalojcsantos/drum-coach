@@ -1,0 +1,126 @@
+// Web Audio: metronome clicks, simple synthesized drums (for touch/keyboard test mode),
+// and conversion between the audio clock and performance.now() (the clock MIDI hits use).
+
+export class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.volume = 0.8;
+    this.clickSound = 'beep';
+    this._offset = null; // smoothed (performance ms − audio ms)
+  }
+
+  // Must be called from a tap/click the first time (iPad audio unlock).
+  ensure() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC({ latencyHint: 'interactive' });
+      this.master = this.ctx.createGain();
+      this.master.connect(this.ctx.destination);
+      // 1 s of white noise, reused for snares/hats/cymbals
+      const len = this.ctx.sampleRate;
+      this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const ch = this.noise.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      // Silent buffer: unlocks audio on older iOS
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.ctx.createBuffer(1, 1, 22050);
+      src.connect(this.ctx.destination);
+      src.start(0);
+    }
+    if (this.ctx.state !== 'running') this.ctx.resume();
+    return this.ctx;
+  }
+
+  get now() { return this.ctx ? this.ctx.currentTime : 0; }
+
+  // Audio-clock seconds → performance.now() ms, for the moment the sound actually leaves the speaker.
+  audioToPerf(t) {
+    const ctx = this.ctx;
+    let est;
+    const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+    if (ts && ts.contextTime > 0 && ts.performanceTime > 0) {
+      est = ts.performanceTime - ts.contextTime * 1000;
+    } else {
+      const lat = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+      est = performance.now() - (ctx.currentTime - lat) * 1000;
+    }
+    // Smooth so the grid doesn't jitter from timestamp noise
+    this._offset = this._offset == null || Math.abs(est - this._offset) > 50 ? est : this._offset * 0.95 + est * 0.05;
+    return this._offset + t * 1000;
+  }
+
+  // level: 0 = accent (beat 1), 1 = beat, 2 = grid note between beats
+  click(time, level) {
+    const ctx = this.ctx;
+    const vol = this.volume * [1, 0.7, 0.35][level];
+    if (vol <= 0) return;
+    const g = ctx.createGain();
+    g.connect(this.master);
+    if (this.clickSound === 'wood') {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = [1250, 900, 700][level];
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = o.frequency.value; bp.Q.value = 4;
+      o.connect(bp).connect(g);
+      g.gain.setValueAtTime(vol, time);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + 0.06);
+      o.start(time); o.stop(time + 0.07);
+    } else if (this.clickSound === 'cow') {
+      for (const f of [[587, 845], [540, 800], [480, 700]][level]) {
+        const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f;
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 1.5; bp.Q.value = 2;
+        o.connect(bp).connect(g); o.start(time); o.stop(time + 0.25);
+      }
+      g.gain.setValueAtTime(vol * 0.6, time);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + 0.22);
+    } else {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = [1760, 1175, 880][level];
+      o.connect(g);
+      g.gain.setValueAtTime(0, time);
+      g.gain.linearRampToValueAtTime(vol, time + 0.001);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + 0.045);
+      o.start(time); o.stop(time + 0.05);
+    }
+  }
+
+  // Simple synthesized drum kit, for test mode without the real kit.
+  drum(pad, velocity = 100, time = 0) {
+    const ctx = this.ensure();
+    const t = Math.max(time, ctx.currentTime);
+    const v = (velocity / 127) ** 1.5 * 0.9;
+    const out = ctx.createGain();
+    out.connect(this.master);
+    const tone = (f0, f1, dur, type = 'sine', amp = 1) => {
+      const o = ctx.createOscillator(); o.type = type;
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.7);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(v * amp, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.02);
+    };
+    const noise = (dur, ftype, freq, amp = 1, q = 0.7) => {
+      const s = ctx.createBufferSource(); s.buffer = this.noise;
+      const f = ctx.createBiquadFilter(); f.type = ftype; f.frequency.value = freq; f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(v * amp, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+    };
+    switch (pad) {
+      case 'kick': tone(150, 45, 0.35, 'sine', 1.4); break;
+      case 'snare': tone(220, 160, 0.1, 'triangle', 0.6); noise(0.18, 'highpass', 1500, 0.8); break;
+      case 'rim': tone(1700, 1500, 0.04, 'square', 0.25); noise(0.03, 'bandpass', 3000, 0.6, 2); break;
+      case 'hhClosed': noise(0.05, 'highpass', 8000, 0.6); break;
+      case 'hhOpen': noise(0.35, 'highpass', 7000, 0.5); break;
+      case 'hhPedal': noise(0.04, 'bandpass', 6000, 0.4, 1.5); break;
+      case 'tom1': tone(260, 180, 0.3, 'sine', 1.1); break;
+      case 'tom2': tone(200, 140, 0.33, 'sine', 1.1); break;
+      case 'tom3': tone(140, 90, 0.4, 'sine', 1.2); break;
+      case 'crash': noise(1.4, 'highpass', 5000, 0.5); break;
+      case 'ride': noise(0.8, 'bandpass', 9000, 0.35, 1); tone(3200, 3100, 0.5, 'sine', 0.08); break;
+    }
+  }
+}

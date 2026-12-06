@@ -1,0 +1,688 @@
+import { AudioEngine } from './audio.js';
+import { InputHub } from './input.js';
+import { Metronome } from './metronome.js';
+import { PADS, PAD, LANES, DEFAULT_MAP, WIZARD_ORDER, kitSvg } from './kit.js';
+import { judge, SessionStats, consistencyLabel, coachTip, drawHistogram, DIFFICULTY } from './timing.js';
+import { store, players, save, dayKey, addPracticeSeconds, addSession, streak } from './storage.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const audio = new AudioEngine();
+const input = new InputHub();
+const metro = new Metronome(audio);
+const stats = new SessionStats();
+
+// ---------------------------------------------------------------- definições → motores
+function applySettings() {
+  audio.volume = store.clickVolume;
+  audio.clickSound = store.clickSound;
+  input.setMap(store.noteMap || DEFAULT_MAP);
+  const m = store.metro;
+  Object.assign(metro, { bpm: m.bpm, beats: m.beats, sub: m.sub, accent: m.accent, subClick: m.subClick, countIn: m.countIn });
+  metro.gap = { enabled: m.gap, play: m.gapPlay, mute: m.gapMute };
+  metro.trainer = { enabled: m.trainer, step: m.trStep, every: m.trEvery, target: m.trTarget };
+}
+input.enableKeyboard();
+
+// ---------------------------------------------------------------- jogadores / ecrã inicial
+let started = false;
+
+function renderPlayerList() {
+  const cur = players.current();
+  const list = players.list();
+  $('playerList').innerHTML = list.map(p =>
+    `<button class="btn ${cur && p.id === cur.id ? 'current' : ''}" data-id="${p.id}">${esc(p.name)}</button>`).join('')
+    || '<div class="hint">Escreve o teu nome para começar.</div>';
+}
+
+function openPlayerPicker() {
+  if (metro.running) stopSession();
+  renderPlayerList();
+  $('newPlayerName').value = '';
+  $('startOverlay').classList.remove('hidden');
+}
+
+async function choosePlayer(id) {
+  players.switchTo(id);
+  audio.ensure();                       // desbloqueia o áudio (requer toque)
+  $('startOverlay').classList.add('hidden');
+  onPlayerChanged();
+  if (!started) {
+    started = true;
+    if (input.midiSupported) await input.connect();
+    else updateConn('unsupported', []);
+  }
+}
+
+$('playerList').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-id]');
+  if (b) choosePlayer(b.dataset.id);
+});
+function addPlayerFromInput() {
+  const name = $('newPlayerName').value.trim();
+  if (!name) { $('newPlayerName').focus(); return; }
+  const p = players.add(name);
+  choosePlayer(p.id);
+}
+$('addPlayerBtn').onclick = addPlayerFromInput;
+$('newPlayerName').addEventListener('keydown', (e) => { if (e.key === 'Enter') addPlayerFromInput(); });
+$('playerPill').onclick = openPlayerPicker;
+
+if (!input.midiSupported) {
+  $('startHint').innerHTML = 'Este browser não consegue ler a bateria (sem Web MIDI).<br>No iPad, abre esta página na app <b>Web MIDI Browser</b>.<br>Podes experimentar na mesma com os pads no ecrã ou o teclado.';
+}
+
+function onPlayerChanged() {
+  stats.reset();
+  applySettings();
+  refreshPracticeControls();
+  refreshPrefs();
+  layoutMeter();
+  updateTodayPill();
+  $('playerPill').textContent = players.current()?.name || '—';
+  if ($('view-progress').classList.contains('active')) renderProgress();
+}
+
+// ---------------------------------------------------------------- separadores
+$('tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-tab]');
+  if (!b) return;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + b.dataset.tab));
+  if (b.dataset.tab === 'progress') renderProgress();
+  if (b.dataset.tab === 'kit') renderDynamics();
+});
+
+// ---------------------------------------------------------------- estado da ligação
+input.onStatus(updateConn);
+function updateConn(status, names) {
+  const pill = $('midiPill'), st = $('connStatus'), help = $('connHelp');
+  pill.className = 'pill'; st.className = 'conn-status';
+  const cableHelp = `
+    <b>Ligações (iPad Pro com USB-C):</b> o módulo Nitro tem uma porta <b>USB-B</b> (quadrada, como numa impressora).
+    O iPad Pro só tem uma porta USB-C e não tem entrada de auscultadores, por isso o ideal é um <b>hub USB-C</b> com porta USB-A e saída de áudio 3,5 mm, ligado à porta do <b>iPad</b>
+    (a porta USB-C do Magic Keyboard só serve para carregar: usa-a para manter o iPad carregado):
+    <ol>
+      <li>Hub (USB-A) → cabo USB-A para USB-B → módulo (envia as notas MIDI)</li>
+      <li>Saída de áudio 3,5 mm do hub → cabo jack–jack 3,5 mm → <b>AUX IN</b> do módulo</li>
+      <li>Auscultadores com fio → saída de auscultadores do módulo</li>
+    </ol>
+    Assim ouves a bateria e o clique juntos nos auscultadores.<br>
+    <b>Sem hub:</b> um cabo USB-C para USB-B também funciona, mas o clique sai pelo altifalante do iPad.`;
+  if (status === 'connected') {
+    pill.textContent = '● Kit ligado'; pill.classList.add('ok');
+    st.textContent = '✓ Ligado: ' + names.join(', '); st.classList.add('ok');
+    help.innerHTML = 'Bate num pad: deves ver o número da nota em "Configurar pads". Se acenderem os pads errados, faz a <b>configuração de pads</b>.';
+  } else if (status === 'nodevice') {
+    pill.textContent = '● Kit não encontrado'; pill.classList.add('warn');
+    st.textContent = 'MIDI disponível, mas o módulo não foi encontrado'; st.classList.add('bad');
+    help.innerHTML = 'Confirma que o módulo está ligado e que o cabo USB está bem encaixado nas duas pontas. A app deteta o kit automaticamente quando o ligares.<br><br>' + cableHelp;
+  } else if (status === 'unsupported') {
+    pill.textContent = '● Modo de teste'; pill.classList.add('warn');
+    st.textContent = 'Este browser não lê MIDI'; st.classList.add('bad');
+    help.innerHTML = 'O Safari no iPad não suporta MIDI. Abre o endereço desta página na app gratuita <b>Web MIDI Browser</b>.<br><br>' + cableHelp;
+  } else if (status === 'denied') {
+    pill.textContent = '● MIDI bloqueado'; st.textContent = 'A permissão de MIDI foi recusada'; st.classList.add('bad');
+    help.innerHTML = 'Autoriza o acesso MIDI a esta página e toca em Ligar outra vez.';
+  }
+}
+$('connectBtn').addEventListener('click', () => { audio.ensure(); input.connect(); });
+
+// ---------------------------------------------------------------- pancadas: tudo passa por aqui
+let lastHitAt = 0;
+const laneHits = [];   // para a vista de pistas
+const dyn = {};        // pad → últimas velocities
+
+input.onHit((hit) => {
+  // Som no modo de teste (o módulo real faz o seu próprio som)
+  if (hit.source !== 'midi' || store.monitorMidi) audio.drum(hit.pad, hit.velocity);
+
+  // Tempo de prática: conta o tempo entre pancadas com menos de 15 s de intervalo
+  if (lastHitAt && hit.time - lastHitAt < 15000) addPracticeSeconds((hit.time - lastHitAt) / 1000);
+  lastHitAt = hit.time;
+
+  flashPad(hit.pad, hit.velocity);
+  (dyn[hit.pad] ||= []).push(hit.velocity);
+  if (dyn[hit.pad].length > 16) dyn[hit.pad].shift();
+  if (dynVisible()) renderDynamics();
+
+  if (calib.active) return calibHit(hit);
+
+  const t = hit.time - store.calibMs;
+  let grade = null;
+  if (metro.running) {
+    const r = metro.nearest(t);
+    if (r) {
+      const j = judge(r.offset, store.difficulty);
+      grade = j.grade;
+      stats.add({ offset: r.offset, grade, points: j.points, pad: hit.pad, velocity: hit.velocity, muted: r.g.muted });
+      showJudge(j, r.offset);
+      updateLiveStats();
+    }
+  }
+  laneHits.push({ t, lane: PAD[hit.pad].lane, vel: hit.velocity, grade, color: PAD[hit.pad].color });
+  if (laneHits.length > 400) laneHits.splice(0, 100);
+});
+
+// ---------------------------------------------------------------- prática: controlos do metrónomo
+function setBpm(v) {
+  v = Math.max(30, Math.min(240, Math.round(v)));
+  metro.bpm = v;
+  store.metro.bpm = v; save();
+  $('bpmValue').textContent = v;
+  $('bpmSlider').value = v;
+}
+metro.onBpmChange = (v) => { $('bpmValue').textContent = v; $('bpmSlider').value = v; };
+
+const segSetters = {};
+function initPracticeControls() {
+  $('bpmDown').onclick = () => setBpm(metro.bpm - 1);
+  $('bpmUp').onclick = () => setBpm(metro.bpm + 1);
+  holdRepeat($('bpmDown'), () => setBpm(metro.bpm - 1));
+  holdRepeat($('bpmUp'), () => setBpm(metro.bpm + 1));
+  $('bpmSlider').oninput = (e) => setBpm(+e.target.value);
+
+  segSetters.beats = segment($('segBeats'), (v) => { metro.beats = v; store.metro.beats = v; save(); buildDots(); });
+  segSetters.sub = segment($('segSub'), (v) => { metro.sub = v; store.metro.sub = v; save(); });
+
+  bindCheck('optAccent', 'accent', (v) => metro.accent = v);
+  bindCheck('optSubClick', 'subClick', (v) => metro.subClick = v);
+  bindCheck('optCountIn', 'countIn', (v) => metro.countIn = v);
+  bindCheck('optGap', 'gap', (v) => metro.gap.enabled = v);
+  bindCheck('optTrainer', 'trainer', (v) => metro.trainer.enabled = v);
+  bindSelect('gapPlay', 'gapPlay', (v) => metro.gap.play = v);
+  bindSelect('gapMute', 'gapMute', (v) => metro.gap.mute = v);
+  bindSelect('trStep', 'trStep', (v) => metro.trainer.step = v);
+  bindSelect('trEvery', 'trEvery', (v) => metro.trainer.every = v);
+  bindSelect('trTarget', 'trTarget', (v) => metro.trainer.target = v);
+  // A checkbox dentro do <summary> não deve abrir/fechar o painel
+  for (const id of ['optGap', 'optTrainer']) $(id).closest('label').addEventListener('click', (e) => e.stopPropagation());
+
+  $('playBtn').onclick = () => (metro.running ? stopSession() : startSession());
+  let taps = [];
+  $('tapBtn').onclick = () => {
+    const now = performance.now();
+    taps = taps.filter(t => now - t < 2500);
+    taps.push(now);
+    if (taps.length >= 3) setBpm(60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1)));
+  };
+}
+
+function refreshPracticeControls() {
+  const m = store.metro;
+  setBpm(m.bpm);
+  segSetters.beats(m.beats);
+  segSetters.sub(m.sub);
+  const checks = { optAccent: 'accent', optSubClick: 'subClick', optCountIn: 'countIn', optGap: 'gap', optTrainer: 'trainer' };
+  for (const [id, k] of Object.entries(checks)) $(id).checked = !!m[k];
+  const sels = { gapPlay: 'gapPlay', gapMute: 'gapMute', trStep: 'trStep', trEvery: 'trEvery', trTarget: 'trTarget' };
+  for (const [id, k] of Object.entries(sels)) $(id).value = m[k];
+  buildDots();
+}
+
+function segment(el, onChange) {
+  const btns = [...el.querySelectorAll('button')];
+  const set = (v) => btns.forEach(b => b.classList.toggle('on', +b.dataset.v === v));
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    set(+b.dataset.v); onChange(+b.dataset.v);
+  });
+  return set;
+}
+function bindCheck(id, key, apply) {
+  const el = $(id);
+  el.onchange = () => { store.metro[key] = el.checked; save(); apply(el.checked); };
+}
+function bindSelect(id, key, apply) {
+  const el = $(id);
+  el.onchange = () => { const v = +el.value; store.metro[key] = v; save(); apply(v); };
+}
+function holdRepeat(btn, fn) {
+  let t1, t2;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); };
+  btn.addEventListener('pointerdown', () => { t1 = setTimeout(() => { t2 = setInterval(fn, 70); }, 450); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
+}
+
+function buildDots() {
+  const el = $('beatDots');
+  el.innerHTML = '';
+  for (let i = 0; i < metro.beats; i++) {
+    const d = document.createElement('div');
+    d.className = 'dot' + (i === 0 ? ' first' : '');
+    el.appendChild(d);
+  }
+}
+
+// ---------------------------------------------------------------- sessão
+let sessionStart = 0, sessionBpmStart = 0;
+
+function startSession() {
+  if (calib.active) return;
+  audio.ensure();
+  stats.reset();
+  clearMarkers();
+  sessionStart = performance.now();
+  sessionBpmStart = metro.bpm;
+  metro.start();
+  $('playBtn').textContent = '■ Parar';
+  $('playBtn').classList.add('stop');
+  $('judge').className = 'judge';
+  $('judge').querySelector('.judge-word').textContent = metro.countIn ? 'Contagem…' : 'Já!';
+  $('judge').querySelector('.judge-ms').textContent = '';
+  updateLiveStats();
+}
+
+function stopSession() {
+  metro.stop();
+  $('playBtn').textContent = '▶ Começar';
+  $('playBtn').classList.remove('stop');
+  const bpmEnd = metro.bpm;
+  if (store.metro.trainer) setBpm(sessionBpmStart); // o treino de velocidade subiu o andamento; volta ao inicial
+  const s = stats.summary();
+  if (!s || s.n < 8) return;
+  const gap = stats.gapSummary();
+  const rec = {
+    date: new Date().toISOString(),
+    dur: Math.round((performance.now() - sessionStart) / 1000),
+    bpmStart: sessionBpmStart, bpmEnd,
+    beats: metro.beats, sub: metro.sub,
+    n: s.n, accuracy: Math.round(s.accuracy), mean: Math.round(s.mean), sd: Math.round(s.sd),
+    perfect: Math.round(s.perfect * 100), bestStreak: stats.bestStreak,
+    gap: !!store.metro.gap, gapMean: gap ? Math.round(gap.mean) : null,
+  };
+  addSession(rec);
+  showSummary(rec, s, gap);
+}
+
+const SUB_NAME = { 1: 'semínimas', 2: 'colcheias', 3: 'tercinas', 4: 'semicolcheias' };
+
+function showSummary(rec, s, gap) {
+  const a = rec.accuracy;
+  $('sumTitle').textContent = a >= 90 ? 'Excelente' : a >= 75 ? 'Muito bom' : a >= 55 ? 'Bom trabalho' : 'Continua a treinar';
+  const bpm = rec.bpmStart === rec.bpmEnd ? `${rec.bpmStart} BPM` : `${rec.bpmStart}→${rec.bpmEnd} BPM`;
+  $('sumSub').textContent = `${bpm} · ${SUB_NAME[rec.sub]} · ${rec.n} notas · ${fmtDur(rec.dur)}`;
+  $('sumStats').innerHTML = [
+    [a + '%', 'Precisão'],
+    [fmtMs(rec.mean), 'Desvio médio'],
+    [consistencyLabel(s.sd), `Consistência (±${rec.sd} ms)`],
+    [rec.bestStreak, 'Melhor sequência'],
+  ].map(([v, l]) => `<div class="stat"><div class="stat-v">${v}</div><div class="stat-l">${l}</div></div>`).join('');
+  $('sumTip').textContent = coachTip(s, gap);
+  $('summary').classList.remove('hidden');
+  requestAnimationFrame(() => drawHistogram($('sumHisto'), stats.hits, store.difficulty));
+}
+$('sumClose').onclick = () => $('summary').classList.add('hidden');
+
+function fmtMs(v) {
+  if (v == null || isNaN(v)) return '–';
+  const r = Math.round(v);
+  return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + ' ms';
+}
+function fmtDur(sec) { return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
+
+// ---------------------------------------------------------------- feedback ao vivo
+function showJudge(j, offset) {
+  const el = $('judge');
+  el.className = 'judge ' + j.grade;
+  void el.offsetWidth; // reinicia a animação
+  el.classList.add('pop');
+  el.querySelector('.judge-word').textContent = j.word;
+  el.querySelector('.judge-ms').textContent = fmtMs(offset);
+  addMarker(offset, j.grade);
+}
+
+function layoutMeter() {
+  const d = DIFFICULTY[store.difficulty] || DIFFICULTY.normal;
+  const R = 80;
+  const pct = (ms) => (ms / (2 * R)) * 100 + '%';
+  const m = $('meter');
+  m.querySelector('.off-l').style.width = pct(R - d.good);
+  m.querySelector('.good-l').style.width = pct(d.good - d.perfect);
+  m.querySelector('.perfect').style.width = pct(2 * d.perfect);
+  m.querySelector('.good-r').style.width = pct(d.good - d.perfect);
+  m.querySelector('.off-r').style.width = pct(R - d.good);
+}
+
+function addMarker(offset, grade) {
+  const m = $('meter');
+  const k = document.createElement('div');
+  k.className = 'marker';
+  const clamped = Math.max(-80, Math.min(80, offset));
+  k.style.left = (50 + (clamped / 160) * 100) + '%';
+  k.style.background = grade === 'perfect' ? 'var(--perfect)' : grade === 'good' ? 'var(--good)' : 'var(--off)';
+  m.appendChild(k);
+  requestAnimationFrame(() => { k.style.opacity = '0.15'; });
+  setTimeout(() => k.remove(), 1800);
+  const all = m.querySelectorAll('.marker');
+  if (all.length > 12) all[0].remove();
+}
+function clearMarkers() { $('meter').querySelectorAll('.marker').forEach(k => k.remove()); }
+
+let histoDirty = false;
+function updateLiveStats() {
+  const s = stats.recent(32);
+  $('stAcc').textContent = s ? Math.round(s.accuracy) + '%' : '–';
+  $('stAvg').textContent = s ? fmtMs(s.mean) : '–';
+  $('stSd').textContent = s && s.n >= 4 ? consistencyLabel(s.sd) : '–';
+  $('stStreak').textContent = stats.streak;
+  if (stats.count && stats.count % 8 === 0) $('liveTip').textContent = coachTip(s, stats.gapSummary());
+  if (!stats.count) $('liveTip').textContent = 'Toca com o clique. Cada nota é comparada com a grelha.';
+  histoDirty = true;
+}
+
+// ---------------------------------------------------------------- vista de pistas (linha do tempo)
+const lanesCanvas = $('lanes');
+const WINDOW_MS = 4000;
+let litTimer = null;
+
+function drawLanes(now) {
+  const cv = lanesCanvas;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w) return;
+  if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+  const c = cv.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, w, h);
+
+  const labelW = 78, nL = LANES.length, laneH = h / nL;
+  const t0 = now - WINDOW_MS * 0.85;
+  const x = (t) => labelW + ((t - t0) / WINDOW_MS) * (w - labelW);
+
+  for (let i = 0; i < nL; i++) {
+    c.fillStyle = i % 2 ? 'rgba(255,255,255,.02)' : 'rgba(255,255,255,.045)';
+    c.fillRect(labelW, i * laneH, w - labelW, laneH);
+    c.fillStyle = '#8d94b5'; c.font = '12px -apple-system, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle';
+    c.fillText(LANES[i], labelW - 8, i * laneH + laneH / 2);
+  }
+
+  // linhas da grelha (conhecidas + previstas)
+  if (metro.running && metro.grid.length) {
+    const lines = metro.grid.filter(g => g.t > t0 - 50);
+    const last = metro.grid[metro.grid.length - 1];
+    let tt = last.t, tick = last.beat * metro.sub + last.sub, bar = last.bar;
+    while (tt < t0 + WINDOW_MS) {
+      tt += metro.spacingMs; tick++;
+      if (tick >= metro.beats * metro.sub) { tick = 0; bar++; }
+      lines.push({ t: tt, beat: Math.floor(tick / metro.sub), sub: tick % metro.sub, bar });
+    }
+    for (const g of lines) {
+      const gx = x(g.t);
+      if (gx < labelW) continue;
+      if (g.muted) { c.fillStyle = 'rgba(124,92,255,.06)'; c.fillRect(gx, 0, metro.spacingMs / WINDOW_MS * (w - labelW), h); }
+      const isBar = g.beat === 0 && g.sub === 0, isBeat = g.sub === 0;
+      c.fillStyle = isBar ? 'rgba(255,255,255,.45)' : isBeat ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.08)';
+      c.fillRect(gx - (isBar ? 1 : 0.5), 0, isBar ? 2 : 1, h);
+    }
+  }
+
+  c.fillStyle = 'rgba(34,211,238,.8)';
+  c.fillRect(x(now) - 1, 0, 2, h);
+
+  for (const hh of laneHits) {
+    const hx = x(hh.t);
+    if (hx < labelW - 10) continue;
+    const y = hh.lane * laneH + laneH / 2;
+    const r = 3 + (hh.vel / 127) * Math.min(9, laneH / 2 - 3);
+    c.beginPath(); c.arc(hx, y, r, 0, Math.PI * 2);
+    c.fillStyle = hh.grade === 'perfect' ? '#4ade80' : hh.grade === 'good' ? '#facc15' : hh.grade === 'off' ? '#f87171' : hh.color;
+    c.fill();
+  }
+}
+
+function frame() {
+  const now = performance.now();
+  const q = metro.visual;
+  while (q.length && q[0].t <= now) {
+    const ev = q.shift();
+    const dots = $('beatDots');
+    dots.classList.toggle('counting', ev.counting);
+    dots.classList.toggle('muted', ev.muted);
+    [...dots.children].forEach((d, i) => d.classList.toggle('lit', i === ev.beat));
+    clearTimeout(litTimer);
+    litTimer = setTimeout(() => [...dots.children].forEach(d => d.classList.remove('lit')), 110);
+    const jw = $('judge').querySelector('.judge-word');
+    if (!ev.counting && jw.textContent === 'Contagem…') jw.textContent = 'Já!';
+  }
+  if ($('view-practice').classList.contains('active')) {
+    drawLanes(now);
+    if (histoDirty) { drawHistogram($('histo'), stats.hits.slice(-64), store.difficulty); histoDirty = false; }
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- vista do kit
+$('kitSvgHost').innerHTML = kitSvg();
+$('wizKit').innerHTML = kitSvg();
+$('kitSvgHost').addEventListener('pointerdown', (e) => {
+  const g = e.target.closest('.kit-pad');
+  if (!g) return;
+  audio.ensure();
+  input.virtualHit(g.dataset.pad, 100, 'touch');
+});
+
+const flashTimers = {};
+function flashPad(pad, vel) {
+  const ids = pad === 'hhOpen' ? ['hhOpen', 'hhClosed'] : [pad];
+  for (const id of ids) {
+    document.querySelectorAll(`.kit-pad[data-pad="${id}"] .body`).forEach(b => {
+      b.style.fillOpacity = (0.35 + (vel / 127) * 0.65).toFixed(2);
+      if (id === 'rim') b.style.strokeOpacity = '1';
+    });
+    clearTimeout(flashTimers[id]);
+    flashTimers[id] = setTimeout(() => {
+      document.querySelectorAll(`.kit-pad[data-pad="${id}"] .body`).forEach(b => { b.style.fillOpacity = ''; b.style.strokeOpacity = ''; });
+    }, 140);
+  }
+}
+
+function dynVisible() { return $('view-kit').classList.contains('active'); }
+function renderDynamics() {
+  const rows = PADS.filter(p => dyn[p.id]?.length).map(p => {
+    const v = dyn[p.id];
+    const avg = v.reduce((a, b) => a + b, 0) / v.length;
+    const lo = Math.min(...v), hi = Math.max(...v);
+    return `<div class="dyn-row"><div>${p.name}</div>
+      <div class="dyn-track"><div class="dyn-range" style="left:${lo / 127 * 100}%;width:${Math.max(1, (hi - lo) / 127 * 100)}%;background:${p.color}"></div>
+      <div class="dyn-avg" style="left:${avg / 127 * 100}%"></div></div>
+      <div class="dyn-num">${Math.round(avg)} ±${Math.round((hi - lo) / 2)}</div></div>`;
+  });
+  $('dynTable').innerHTML = rows.join('') || '<div class="hint">Bate nalguns pads…</div>';
+}
+$('dynReset').onclick = () => { for (const k in dyn) delete dyn[k]; renderDynamics(); };
+
+// ---------------------------------------------------------------- assistente de configuração de pads
+const wiz = { active: false, i: 0, captured: {}, skipped: new Set(), lastAt: 0 };
+
+function wizRender() {
+  const step = wiz.active ? WIZARD_ORDER[wiz.i] : null;
+  if (wiz.active) $('wizPrompt').textContent = step ? step.prompt : 'Concluído ✓';
+  document.querySelectorAll('#wizKit .kit-pad').forEach(g => g.classList.toggle('wiz', !!step && g.dataset.pad === step.pad));
+  $('wizProgress').innerHTML = WIZARD_ORDER.map((s, i) => {
+    const cls = wiz.active && i === wiz.i ? 'cur' : wiz.skipped.has(s.pad) ? 'skip' : Object.values(wiz.captured).includes(s.pad) ? 'done' : '';
+    return `<span class="wiz-chip ${cls}">${PAD[s.pad].name}</span>`;
+  }).join('');
+}
+
+function wizNext() {
+  wiz.i++;
+  if (wiz.i >= WIZARD_ORDER.length) wizFinish();
+  else wizRender();
+}
+
+function wizFinish() {
+  // Parte da predefinição; as notas capturadas sobrepõem-se.
+  const map = { ...DEFAULT_MAP, ...wiz.captured };
+  store.noteMap = map;
+  input.setMap(map);
+  wiz.active = false;
+  $('wizPrompt').textContent = 'Configuração de pads guardada ✓';
+  wizRender();
+  setTimeout(() => { $('wizard').classList.add('hidden'); $('wizStart').classList.remove('hidden'); }, 1500);
+}
+
+$('wizStart').onclick = () => {
+  Object.assign(wiz, { active: true, i: 0, captured: {}, skipped: new Set(), lastAt: 0 });
+  $('wizard').classList.remove('hidden');
+  $('wizStart').classList.add('hidden');
+  wizRender();
+};
+$('wizSkip').onclick = () => { if (!wiz.active) return; wiz.skipped.add(WIZARD_ORDER[wiz.i].pad); wizNext(); };
+$('wizCancel').onclick = () => { wiz.active = false; $('wizard').classList.add('hidden'); $('wizStart').classList.remove('hidden'); };
+$('mapReset').onclick = () => { store.noteMap = null; input.setMap(DEFAULT_MAP); $('midiMon').textContent = 'Mapa de pads reposto'; };
+
+input.onRaw((ev) => {
+  if (ev.type === 'note') {
+    const pad = input.map[ev.note];
+    $('midiMon').textContent = `nota ${ev.note} · velocity ${ev.velocity} → ${pad ? PAD[pad].name : 'sem pad'}`;
+    if (wiz.active && WIZARD_ORDER[wiz.i]) {
+      if (ev.time - wiz.lastAt < 350) return;            // ignora ressaltos / disparos duplos
+      if (wiz.captured[ev.note]) return;                  // nota já atribuída a um pad anterior
+      wiz.captured[ev.note] = WIZARD_ORDER[wiz.i].pad;
+      wiz.lastAt = ev.time;
+      wizNext();
+    }
+  } else if (ev.type === 'cc' && ev.cc === 4) {
+    $('midiMon').textContent = `posição do pedal do hi-hat ${ev.value}`;
+  }
+});
+
+// ---------------------------------------------------------------- calibração de latência
+const calib = { active: false, metro: null, offsets: [], need: 16 };
+
+function calibStart() {
+  if (metro.running) stopSession();
+  audio.ensure();
+  const m = new Metronome(audio);
+  Object.assign(m, { bpm: 80, beats: 4, sub: 1, accent: true, countIn: true });
+  calib.metro = m; calib.offsets = []; calib.active = true;
+  $('calibDots').innerHTML = '<span></span>'.repeat(calib.need);
+  $('calibBox').innerHTML = 'Ouve 4 cliques e depois bate na tarola <b>com</b> cada clique…';
+  $('calibStart').textContent = 'Cancelar';
+  m.start();
+}
+function calibStop(msg) {
+  calib.active = false;
+  calib.metro?.stop();
+  $('calibStart').textContent = 'Calibrar';
+  $('calibBox').innerHTML = msg || `Correção atual: <b>${store.calibMs} ms</b>`;
+}
+function calibHit(hit) {
+  const r = calib.metro.nearest(hit.time);
+  if (!r || Math.abs(r.offset) > 150) return;
+  calib.offsets.push(r.offset);
+  const dots = $('calibDots').children;
+  if (dots[calib.offsets.length - 1]) dots[calib.offsets.length - 1].classList.add('on');
+  if (calib.offsets.length >= calib.need) {
+    const o = calib.offsets.slice(2).sort((a, b) => a - b);   // ignora as duas primeiras
+    const med = o[Math.floor(o.length / 2)];
+    const sd = Math.sqrt(o.reduce((a, b) => a + (b - med) ** 2, 0) / o.length);
+    if (sd > 35) {
+      calibStop(`As pancadas ficaram irregulares (±${Math.round(sd)} ms). Tenta outra vez, focado em bater exatamente com o clique. A correção mantém-se em <b>${store.calibMs} ms</b>.`);
+    } else {
+      store.calibMs = Math.round(med);
+      calibStop(`Feito! Correção definida para <b>${store.calibMs} ms</b> (variação ±${Math.round(sd)} ms).`);
+    }
+  }
+}
+$('calibStart').onclick = () => (calib.active ? calibStop() : calibStart());
+$('calibReset').onclick = () => { store.calibMs = 0; calibStop(); };
+
+// ---------------------------------------------------------------- preferências
+let delArmed = null;
+function initPrefs() {
+  $('prefName').onchange = (e) => {
+    const v = e.target.value.trim();
+    if (!v) { e.target.value = store.name; return; }
+    store.name = v;
+    $('playerPill').textContent = v; $('prefPlayerTitle').textContent = v;
+  };
+  $('prefGoal').onchange = (e) => { store.goal = Math.max(5, +e.target.value || 20); updateTodayPill(); };
+  $('prefDiff').onchange = (e) => { store.difficulty = e.target.value; layoutMeter(); histoDirty = true; };
+  $('prefVol').oninput = (e) => { store.clickVolume = +e.target.value; audio.volume = store.clickVolume; };
+  $('prefClick').onchange = (e) => {
+    store.clickSound = e.target.value; audio.clickSound = store.clickSound;
+    audio.ensure(); audio.click(audio.now + 0.02, 0);
+  };
+  $('prefMonitor').onchange = (e) => store.monitorMidi = e.target.checked;
+  // Apagar pede um segundo toque para confirmar
+  $('delPlayer').onclick = () => {
+    const btn = $('delPlayer');
+    if (!delArmed) {
+      btn.classList.add('armed'); btn.textContent = 'Tocar outra vez para apagar todo o progresso';
+      delArmed = setTimeout(disarmDelete, 4000);
+      return;
+    }
+    disarmDelete();
+    const cur = players.current();
+    if (cur) players.remove(cur.id);
+    openPlayerPicker();
+  };
+}
+function disarmDelete() {
+  clearTimeout(delArmed); delArmed = null;
+  $('delPlayer').classList.remove('armed'); $('delPlayer').textContent = 'Apagar jogador';
+}
+function refreshPrefs() {
+  $('prefPlayerTitle').textContent = store.name || '—';
+  $('prefName').value = store.name;
+  $('prefGoal').value = store.goal;
+  $('prefDiff').value = store.difficulty;
+  $('prefVol').value = store.clickVolume;
+  $('prefClick').value = store.clickSound;
+  $('prefMonitor').checked = store.monitorMidi;
+  $('calibBox').innerHTML = `Correção atual: <b>${store.calibMs} ms</b>`;
+}
+
+// ---------------------------------------------------------------- progresso
+function todayMinutes() { return Math.floor(((store.days || {})[dayKey()] || 0) / 60); }
+function updateTodayPill() {
+  const m = todayMinutes();
+  const pill = $('todayPill');
+  pill.textContent = `${m} / ${store.goal} min hoje`;
+  pill.classList.toggle('ok', m >= store.goal);
+}
+
+function renderProgress() {
+  const m = todayMinutes(), goal = store.goal, days = store.days || {};
+  $('goalMin').textContent = m;
+  $('goalOf').textContent = `de ${goal} min`;
+  $('goalRing').style.strokeDashoffset = 314.16 * (1 - Math.min(1, m / goal));
+  const st = streak();
+  $('streakNum').textContent = st;
+
+  const list = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    list.push({ d, min: Math.floor((days[dayKey(d)] || 0) / 60) });
+  }
+  const max = Math.max(goal, ...list.map(x => x.min));
+  $('dayBars').innerHTML = list.map(({ d, min }) =>
+    `<div class="bar"><div class="bar-v">${min || ''}</div><div class="bar-fill ${min >= goal ? 'met' : ''}" style="height:${(min / max) * 100}%"></div>
+     <div class="bar-l">${'DSTQQSS'[d.getDay()]}</div></div>`).join('');
+
+  const subShort = { 1: '1/4', 2: '1/8', 3: 'Terc.', 4: '1/16' };
+  const rows = (store.sessions || []).slice(0, 50).map(s => {
+    const d = new Date(s.date);
+    const bpm = s.bpmStart === s.bpmEnd ? s.bpmStart : `${s.bpmStart}→${s.bpmEnd}`;
+    return `<tr><td>${d.toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</td>
+      <td>${fmtDur(s.dur)}</td><td>${bpm}</td><td>${subShort[s.sub] || s.sub}${s.gap ? ' · pausas' : ''}</td>
+      <td>${s.n}</td><td><b>${s.accuracy}%</b></td><td>${fmtMs(s.mean)}</td><td>±${s.sd} ms</td></tr>`;
+  });
+  $('sessTable').innerHTML = rows.length
+    ? `<tr><th>Quando</th><th>Duração</th><th>BPM</th><th>Grelha</th><th>Notas</th><th>Precisão</th><th>Desvio médio</th><th>Variação</th></tr>${rows.join('')}`
+    : '<tr><td class="hint">Ainda não há sessões. Vai a Prática, carrega em Começar e toca pelo menos 8 notas.</td></tr>';
+}
+
+// ---------------------------------------------------------------- arranque
+initPracticeControls();
+initPrefs();
+renderPlayerList();
+onPlayerChanged();
+setInterval(updateTodayPill, 5000);
+window.addEventListener('pagehide', () => save(true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
+requestAnimationFrame(frame);
+if (new URLSearchParams(location.search).has('debug')) window.__dc = { audio, input, metro, stats, store, players };
