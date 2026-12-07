@@ -12,7 +12,7 @@ import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 import { bindGuides } from './guide.js';
 
-const VERSION = '2026.12.07e';
+const VERSION = '2026.12.07f';
 bindGuides(document);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

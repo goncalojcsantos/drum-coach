@@ -181,14 +181,19 @@ export function parseChartText(text) {
 }
 
 // Pacote .sng (Clone Hero): extrai notes.mid ou notes.chart
-export function parseSng(buf) {
-  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+// Índice de um pacote .sng (cabeçalho, metadados e lista de ficheiros). Se os bytes não chegarem,
+// devolve { need: n } com o número de bytes necessários (para pedir mais ao servidor).
+export function sngIndex(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (u8.length < 34) return { need: 4096 };
+  if (String.fromCharCode(...u8.subarray(0, 6)) !== 'SNGPKG') throw new Error('Não é um pacote .sng.');
   const num = (o) => Number(dv.getBigUint64(o, true));
   const dec = new TextDecoder('utf-8');
-  const mask = u8.subarray(10, 26);
+  const mask = u8.slice(10, 26);
   let p = 26;
   const metaLen = num(p); p += 8;
   const metaEnd = p + metaLen;
+  if (metaEnd + 16 > u8.length) return { need: metaEnd + 16 };
   const metaCount = num(p); p += 8;
   const meta = {};
   for (let i = 0; i < metaCount && p < metaEnd; i++) {
@@ -199,6 +204,7 @@ export function parseSng(buf) {
   p = metaEnd;
   const idxLen = num(p); p += 8;
   const idxEnd = p + idxLen;
+  if (idxEnd + 8 > u8.length) return { need: idxEnd + 8 };
   const count = num(p); p += 8;
   const files = [];
   for (let i = 0; i < count && p < idxEnd; i++) {
@@ -210,14 +216,36 @@ export function parseSng(buf) {
   }
   const dataStart = idxEnd + 8;
   const pick = files.find(f => /(^|\/)notes\.mid$/i.test(f.name)) || files.find(f => /(^|\/)notes\.chart$/i.test(f.name)) || files.find(f => /\.(mid|chart)$/i.test(f.name));
-  if (!pick) throw new Error('Este pacote .sng não tem pauta (notes.mid / notes.chart).');
-  const base = pick.off + pick.len <= u8.length ? pick.off : dataStart + pick.off;
+  if (!pick) throw new Error('Este pacote não tem pauta (notes.mid / notes.chart).');
+  return { meta, files, mask, dataStart, pick };
+}
+
+// Descodifica os bytes (mascarados) de um ficheiro do pacote e lê a pauta
+export function sngChart(idx, masked) {
+  const { pick, mask, meta } = idx;
   const out = new Uint8Array(pick.len);
-  for (let i = 0; i < pick.len; i++) out[i] = u8[base + i] ^ mask[i & 15] ^ (i & 0xff);
-  const d = /\.chart$/i.test(pick.name) ? parseChartText(dec.decode(out)) : parseMidi(out.buffer);
+  for (let i = 0; i < pick.len; i++) out[i] = masked[i] ^ mask[i & 15] ^ (i & 0xff);
+  const d = /\.chart$/i.test(pick.name) ? parseChartText(new TextDecoder('utf-8').decode(out)) : parseMidi(out.buffer);
   const title = [meta.artist, meta.name].filter(Boolean).join(' - ');
   if (title) d.title = title;
   return d;
+}
+
+// Confirma se os bytes descodificados parecem uma pauta (para saber se o offset é absoluto ou relativo)
+export function sngLooksRight(idx, masked) {
+  const m = idx.mask, b = (i) => masked[i] ^ m[i & 15] ^ (i & 0xff);
+  const c0 = b(0);
+  return (c0 === 0x4D && b(1) === 0x54 && b(2) === 0x68 && b(3) === 0x64) || c0 === 0x5B || c0 === 0xEF || c0 === 0x20 || c0 === 0x0D || c0 === 0x0A;   // 'MThd', '[', BOM, espaço
+}
+
+export function parseSng(buf) {
+  const u8 = new Uint8Array(buf);
+  const idx = sngIndex(u8);
+  if (idx.need) throw new Error('Pacote .sng incompleto.');
+  const { pick, dataStart } = idx;
+  let base = pick.off + pick.len <= u8.length ? pick.off : dataStart + pick.off;
+  if (!sngLooksRight(idx, u8.subarray(base, base + 4)) && dataStart + pick.off + pick.len <= u8.length) base = dataStart + pick.off;
+  return sngChart(idx, u8.subarray(base, base + pick.len));
 }
 
 // Lê qualquer ficheiro de pauta suportado (.mid, .chart, .sng)

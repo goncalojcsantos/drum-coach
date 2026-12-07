@@ -11,14 +11,13 @@ const G = {
     ],
   },
   cloneHero: {
-    title: 'Descarregar a pauta do Clone Hero',
+    title: 'Juntar a pauta do Clone Hero',
     steps: [
-      { h: 'O que é', t: 'O <b>Clone Hero</b> é um jogo de ritmo, e os fãs criaram pautas de bateria para milhares de músicas. São feitas sobre a gravação original, por isso <b>sincronizam muito bem</b> com o vídeo.<br><br>Vais buscá-las ao site <b>Chorus Encore</b>.' },
-      { h: 'Copia o nome da música', t: 'No cartão <b>Pauta de bateria</b>, toca em <b>Copiar nome da música</b>. Assim só tens de colar no site.' },
-      { h: 'Abre o Chorus Encore no Safari', t: 'Toca em <b>Abrir Chorus Encore</b>. Se abrir dentro desta app e não conseguires descarregar, abre o <b>Safari</b> e escreve <b>enchor.us</b>.' },
-      { h: 'Procura a música', t: 'Cola o nome na caixa de pesquisa. Escolhe um resultado que tenha <b>bateria</b> (ícone de bateria ou "Drums").<br><br>Dica: se houver várias versões, escolhe a que diz <b>Pro Drums</b> (distingue pratos e timbalões) e a mais descarregada ou mais bem avaliada.' },
-      { h: 'Descarrega', t: 'Toca em <b>Download</b>. Se puderes escolher, escolhe <b>.sng</b>: é um só ficheiro.<br><br>O ficheiro vai para a app <b>Ficheiros</b>, na pasta <b>Transferências</b>.<br><br>Se vier em <b>.zip</b>: na app Ficheiros, toca no .zip para o abrir. Aparece uma pasta com o ficheiro <b>notes.chart</b> ou <b>notes.mid</b>.' },
-      { h: 'Importa na Drum Coach', t: 'Volta à Drum Coach, à mesma música, e toca em <b>Importar pauta</b>. Escolhe <b>Navegar → Transferências</b> e toca no ficheiro (.sng, ou notes.chart / notes.mid).<br><br>A seguir, a app pede para <b>sincronizar</b>: vê o guia "Sincronizar a pauta".' },
+      { h: 'O que é', t: 'O <b>Clone Hero</b> é um jogo de ritmo, e os fãs criaram pautas de bateria para milhares de músicas (no site <b>Chorus Encore</b>). São feitas sobre a gravação original, por isso <b>sincronizam muito bem</b> com o vídeo.<br><br>A Drum Coach vai buscá-las sozinha: não precisas de descarregar ficheiros.' },
+      { h: 'Procura a música', t: 'No cartão <b>Pauta de bateria</b>, a caixa já vem com o nome do vídeo. Confirma que tem o <b>nome da música e do artista</b> (apaga palavras como "Official Video" ou "drumless") e toca em <b>Procurar pauta</b>.<br><br>Se a caixa estiver vazia, põe o vídeo a tocar uns segundos: a app fica a saber o nome.' },
+      { h: 'Escolhe uma versão', t: 'Aparece uma lista. Escolhe de preferência uma com <b>Pro Drums</b> (distingue pratos de timbalões) e com a <b>duração</b> parecida com a do vídeo.<br><br>O <b>nível</b> diz se é fácil (1) ou difícil (7), mas a pauta é sempre a da música completa.' },
+      { h: 'Toca em "Usar esta"', t: 'A app carrega a pauta (demora um segundo) e guarda-a no iPad.<br><br>Se não gostares, carrega em <b>Remover pauta</b> e escolhe outra versão.' },
+      { h: 'Sincroniza', t: 'A seguir a app pede para <b>sincronizar</b> a pauta com o vídeo: vê o guia <b>"Como sincronizar?"</b>. Só é preciso uma vez por música.' },
     ],
   },
   museScore: {
@@ -95,23 +94,4 @@ export function bindGuides(root = document) {
     const b = e.target.closest('[data-guide]');
     if (b) { e.preventDefault(); openGuide(b.dataset.guide); }
   });
-}
-
-// Copia texto para a área de transferência. Primeiro o método síncrono (funciona dentro do toque, também no iOS);
-// depois a API moderna, com limite de tempo (pode ficar pendurada à espera de permissão).
-export async function copyText(text) {
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0'; ta.style.top = '0';
-    document.body.appendChild(ta);
-    ta.select(); ta.setSelectionRange(0, text.length);
-    const ok = document.execCommand('copy');
-    ta.remove();
-    if (ok) return true;
-  } catch { /* tenta a API moderna */ }
-  if (!navigator.clipboard?.writeText) return false;
-  return Promise.race([
-    navigator.clipboard.writeText(text).then(() => true, () => false),
-    new Promise(r => setTimeout(() => r(false), 1500)),
-  ]);
 }

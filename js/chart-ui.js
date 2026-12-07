@@ -4,7 +4,7 @@ import { Notation } from './notation.js';
 import { Highway, assignHands } from './highway.js';
 import { judge } from './timing.js';
 import { esc } from './ui.js';
-import { copyText } from './guide.js';
+import { searchEncore, importEncore, fmtLen } from './encore.js';
 
 const WIN = 0.12;   // janela de avaliação (s, tempo real)
 
@@ -69,36 +69,31 @@ export class ChartPanel {
     const s = this.song;
     if (!s) { this.host.classList.add('hidden'); return; }
     this.host.classList.remove('hidden');
-    const q = encodeURIComponent(cleanTitle(s.title === 'Música nova' ? '' : s.title));
-    if (!this.chart) {
+        if (!this.chart) {
+      const name = cleanTitle(s.title === 'Música nova' ? '' : s.title);
       this.host.innerHTML = `
-        <div class="chart-head"><h2>Pauta de bateria</h2></div>
-        <p class="hint">Junta a pauta da bateria desta música: a app mostra o que tocar em cada momento (pauta e pistas) e avalia cada nota. Há duas formas de a arranjar — escolhe uma:</p>
-        <div class="chart-opts">
-          <div class="chart-opt">
-            <div class="co-h"><b>A. Clone Hero</b> <span class="pill">recomendado</span></div>
-            <p class="sub">Pautas feitas sobre a gravação original: sincronizam muito bem. Site: Chorus Encore.</p>
-            <div class="row tight">
-              <button class="btn sm" data-c="copy">Copiar nome da música</button>
-              <a class="btn sm" href="https://www.enchor.us/" target="_blank" rel="noopener">Abrir Chorus Encore ↗</a>
-              <button class="btn sm ghost" data-guide="cloneHero">❓ Como fazer?</button>
-            </div>
-          </div>
-          <div class="chart-opt">
-            <div class="co-h"><b>B. MuseScore</b></div>
-            <p class="sub">Pautas da comunidade, descarregadas em MIDI (precisa de conta gratuita).</p>
-            <div class="row tight">
-              <a class="btn sm" href="https://musescore.com/sheetmusic?text=${q}%20drums" target="_blank" rel="noopener">Abrir MuseScore ↗</a>
-              <button class="btn sm ghost" data-guide="museScore">❓ Como fazer?</button>
-            </div>
-          </div>
+        <div class="chart-head"><h2>Pauta de bateria</h2> <button class="btn sm ghost" data-guide="cloneHero">❓ Como fazer?</button></div>
+        <p class="hint">Junta a pauta da bateria desta música: a app mostra o que tocar em cada momento (pauta e pistas) e avalia cada nota.</p>
+        <div class="enc-search">
+          <input type="search" data-r="encq" placeholder="Nome da música (ex.: Queen We Will Rock You)" value="${esc(name)}" enterkeyhint="search">
+          <button class="btn primary" data-c="encsearch">Procurar pauta</button>
         </div>
-        <div class="cs-import">
-          <label class="btn primary filebtn">Importar pauta (.sng, .chart, .mid)<input type="file" data-c-file hidden></label>
-          <span class="sub">Escolhe o ficheiro em <b>Navegar → Transferências</b>. Fica guardado no iPad.</span>
-        </div>
-        <p class="sub small">Só para ver (não dá para importar): <a href="https://www.songsterr.com/?pattern=${q}" target="_blank" rel="noopener">Songsterr ↗</a></p>
-        <div class="hint small" data-r="cmsg"></div>`;
+        <div class="sub small">Pautas do Clone Hero (site Chorus Encore), feitas sobre a gravação original. A app vai buscar só a pauta, sem ficheiros.</div>
+        <div class="enc-results" data-r="encres"></div>
+        <div class="hint small" data-r="cmsg"></div>
+        <details class="adv chart-more"><summary>Outras formas (MuseScore, ficheiro)</summary>
+          <div class="adv-body">
+            <p><b>MuseScore</b>: pautas da comunidade em MIDI (conta gratuita). Descarrega no Safari, guarda nos Ficheiros e importa abaixo.
+              <a class="btn sm" href="https://musescore.com/sheetmusic?text=${encodeURIComponent(name)}%20drums" target="_blank" rel="noopener">Abrir MuseScore ↗</a>
+              <button class="btn sm ghost" data-guide="museScore">❓ Como fazer?</button></p>
+            <p><label class="btn sm filebtn">Importar ficheiro (.sng, .chart, .mid)<input type="file" data-c-file hidden></label></p>
+            <p class="sub small">⚠️ Na app <b>Web MIDI Browser</b>, escolher um ficheiro pode fechar a app (é um defeito dessa app). Se acontecer, usa <b>Procurar pauta</b> acima.</p>
+            <p class="sub small">Só para ver (não dá para importar): <a href="https://www.songsterr.com/?pattern=${encodeURIComponent(name)}" target="_blank" rel="noopener">Songsterr ↗</a></p>
+          </div>
+        </details>`;
+      const qi = this.host.querySelector('[data-r="encq"]');
+      qi.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.encSearch(); } });
+      this.encItems = [];
       this.bindFile();
       return;
     }
@@ -159,20 +154,64 @@ export class ChartPanel {
         const isSng = /\.sng$/i.test(f.name);
         if (f.size > (isSng ? 80e6 : 4e6)) throw new Error('Ficheiro demasiado grande para uma pauta.');
         const data = parseChartFile(await f.arrayBuffer());
-        const s = this.song;
         const fileName = f.name.replace(/\.(mid|midi|chart|sng)$/i, '');
-        s.chartName = (data.title || (/^notes$/i.test(fileName) ? '' : fileName) || 'Pauta') + (data.format && data.format !== 'MIDI' ? ` (${data.format})` : '');
-        delete data.title; delete data.format;
-        s.chart = data;
-        s.chartSync = null;
-        s.chartNudge = 0;
-        this.s.saveSongs();
-        this.load();
-        this.startAlign();
+        this.applyChartData(data, /^notes$/i.test(fileName) ? '' : fileName);
       } catch (err) {
         msg.innerHTML = `<span class="bad">${esc(err.message || 'Não consegui ler o ficheiro.')}</span>`;
       }
     });
+  }
+
+  // ------------------------------------------------------------ Chorus Encore (pesquisa na app)
+  async encSearch() {
+    const q = this.host.querySelector('[data-r="encq"]')?.value.trim();
+    const box = this.host.querySelector('[data-r="encres"]'), msg = this.host.querySelector('[data-r="cmsg"]');
+    if (!box) return;
+    msg.textContent = '';
+    if (!q) { box.innerHTML = '<div class="sub">Escreve o nome da música (e do artista).</div>'; return; }
+    box.innerHTML = '<div class="sub">A procurar…</div>';
+    try {
+      const items = await searchEncore(q);
+      items.sort((x, y) => (y.pro - x.pro));
+      this.encItems = items.slice(0, 12);
+      if (!this.encItems.length) { box.innerHTML = '<div class="sub">Não encontrei pautas de bateria. Experimenta só o nome da música, ou o nome em inglês.</div>'; return; }
+      const lvl = (d) => d >= 0 ? `nível ${d + 1}/7` : '';
+      box.innerHTML = this.encItems.map((it, i) => `
+        <div class="enc-item">
+          <div class="ei-text"><div class="ei-title">${esc(it.artist)} — ${esc(it.name)}</div>
+            <div class="sub small">${[it.pro ? '<span class="pill ok">Pro Drums</span>' : '', esc(lvl(it.diff)), it.length ? fmtLen(it.length) : '', 'por ' + esc(it.charter.slice(0, 40))].filter(Boolean).join(' · ')}</div></div>
+          <button class="btn sm primary" data-c="encimp" data-i="${i}">Usar esta</button>
+        </div>`).join('') + '<div class="sub small">Dica: prefere <b>Pro Drums</b> (distingue pratos de timbalões) e a duração parecida com a do vídeo.</div>';
+    } catch (err) {
+      box.innerHTML = `<div class="bad">${esc(/fetch|network|load/i.test(err.message) ? 'Sem ligação ao Chorus Encore. Confirma a internet e tenta outra vez.' : err.message)}</div>`;
+    }
+  }
+
+  async encImport(i, btn) {
+    const it = this.encItems?.[i];
+    if (!it) return;
+    const msg = this.host.querySelector('[data-r="cmsg"]');
+    btn.disabled = true; btn.textContent = 'A carregar…';
+    try {
+      const data = await importEncore(it);
+      this.applyChartData(data, '');
+    } catch (err) {
+      btn.disabled = false; btn.textContent = 'Usar esta';
+      msg.innerHTML = `<span class="bad">${esc(err.message || 'Não consegui carregar esta pauta.')}</span> Experimenta outra versão.`;
+    }
+  }
+
+  applyChartData(data, fileName) {
+    const s = this.song;
+    s.chartName = (data.title || fileName || 'Pauta') + (data.format && data.format !== 'MIDI' ? ` (${data.format})` : '');
+    delete data.title; delete data.format;
+    s.chart = data;
+    s.chartSync = null;
+    s.chartNudge = 0;
+    this.s.saveSongs();
+    this.s.renderLibrary?.();
+    this.load();
+    this.startAlign();
   }
 
   status(extra) {
@@ -188,16 +227,8 @@ export class ChartPanel {
   action(a, btn) {
     const s = this.song;
     if (!s) return;
-    if (a === 'copy') {
-      const name = s.title && s.title !== 'Música nova' ? cleanTitle(s.title) : '';
-      const msg = this.host.querySelector('[data-r="cmsg"]');
-      if (!name) { msg.innerHTML = 'Ainda não sei o nome desta música: põe o vídeo a tocar uns segundos e tenta outra vez.'; return; }
-      msg.innerHTML = `A copiar: <b>${esc(name)}</b>…`;
-      copyText(name).then(ok => {
-        msg.innerHTML = ok ? `Copiado: <b>${esc(name)}</b>. Agora abre o Chorus Encore e cola na pesquisa.` : `Não consegui copiar. Escreve no site: <b>${esc(name)}</b>`;
-      });
-      return;
-    }
+    if (a === 'encsearch') return this.encSearch();
+    if (a === 'encimp') return this.encImport(+btn.dataset.i, btn);
     if (a === 'align') return this.aligning ? this.endAlign() : this.startAlign();
     if (a === 'n-' || a === 'n+') { s.chartNudge = (s.chartNudge || 0) + (a === 'n+' ? 20 : -20); this.saved(); }
     if ((a === 'bar-' || a === 'bar+') && this.synced) {
