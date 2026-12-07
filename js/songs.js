@@ -84,6 +84,7 @@ export class Songs {
             <button class="btn primary" data-a="add">Adicionar</button>
           </div>
           <div class="hint small" data-r="addMsg"></div>
+          <button class="btn sm ghost" data-guide="addSong">❓ Como adicionar uma música?</button>
           <details class="adv"><summary><b>Como adicionar uma música</b></summary>
             <div class="adv-body">
               1. Na app do YouTube, abre o vídeo, toca em <b>Partilhar → Copiar link</b>.<br>

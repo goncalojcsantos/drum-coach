@@ -10,8 +10,10 @@ import { Songs } from './songs.js';
 import { LESSONS, LESSON, CATEGORIES, setCustom } from './lessons-data.js';
 import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
+import { bindGuides } from './guide.js';
 
-const VERSION = '2026.12.07d';
+const VERSION = '2026.12.07e';
+bindGuides(document);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const audio = new AudioEngine();

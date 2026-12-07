@@ -39,6 +39,7 @@ Serve the folder over HTTP (for example, `python -m http.server`). The keyboard 
 | `js/chart.js` | Drum-chart readers (MIDI, Clone Hero .mid/.chart/.sng), chart model, video alignment |
 | `js/highway.js` | Note highway (lanes with kit icons, hand colours, hit markers) |
 | `js/chart-ui.js` | Drum chart panel in the songs screen (notation, highway, scoring) |
+| `js/guide.js` | Step-by-step "Como fazer?" guides (add a song, Clone Hero / MuseScore download, sync, practice) |
 | `js/editor.js` | Exercise editor |
 | `js/metronome.js` | Look-ahead scheduler on the Web Audio clock (grid) |
 | `js/timing.js` | Judging, session statistics, histogram |

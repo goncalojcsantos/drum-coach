@@ -4,6 +4,7 @@ import { Notation } from './notation.js';
 import { Highway, assignHands } from './highway.js';
 import { judge } from './timing.js';
 import { esc } from './ui.js';
+import { copyText } from './guide.js';
 
 const WIN = 0.12;   // janela de avaliação (s, tempo real)
 
@@ -72,14 +73,31 @@ export class ChartPanel {
     if (!this.chart) {
       this.host.innerHTML = `
         <div class="chart-head"><h2>Pauta de bateria</h2></div>
-        <p class="hint">Junta a pauta da bateria desta música: a app mostra o que tocar em cada momento (pauta e pistas) e avalia cada nota.</p>
-        <div class="chart-steps">
-          <div class="cs"><b>1.</b> Procura a pauta:
-            <a class="btn sm" href="https://musescore.com/sheetmusic?text=${q}%20drums" target="_blank" rel="noopener">MuseScore</a>
-            <a class="btn sm" href="https://www.songsterr.com/?pattern=${q}" target="_blank" rel="noopener">Songsterr</a></div>
-          <div class="cs"><b>2.</b> No MuseScore, abre uma pauta com bateria e escolhe <b>Download → MIDI</b> (precisa de conta gratuita). Também serve qualquer ficheiro <b>.mid</b> com bateria, ou uma pauta do <b>Clone Hero</b> (<b>notes.mid</b>, <b>notes.chart</b> ou pacote <b>.sng</b>; se vier em .zip, toca nele na app Ficheiros para o abrir). As do Clone Hero seguem a gravação original, por isso sincronizam muito bem.</div>
-          <div class="cs"><b>3.</b> <label class="btn primary sm filebtn">Importar pauta (.mid, .chart, .sng)<input type="file" data-c-file hidden></label> <span class="sub">fica guardada no iPad</span></div>
+        <p class="hint">Junta a pauta da bateria desta música: a app mostra o que tocar em cada momento (pauta e pistas) e avalia cada nota. Há duas formas de a arranjar — escolhe uma:</p>
+        <div class="chart-opts">
+          <div class="chart-opt">
+            <div class="co-h"><b>A. Clone Hero</b> <span class="pill">recomendado</span></div>
+            <p class="sub">Pautas feitas sobre a gravação original: sincronizam muito bem. Site: Chorus Encore.</p>
+            <div class="row tight">
+              <button class="btn sm" data-c="copy">Copiar nome da música</button>
+              <a class="btn sm" href="https://www.enchor.us/" target="_blank" rel="noopener">Abrir Chorus Encore ↗</a>
+              <button class="btn sm ghost" data-guide="cloneHero">❓ Como fazer?</button>
+            </div>
+          </div>
+          <div class="chart-opt">
+            <div class="co-h"><b>B. MuseScore</b></div>
+            <p class="sub">Pautas da comunidade, descarregadas em MIDI (precisa de conta gratuita).</p>
+            <div class="row tight">
+              <a class="btn sm" href="https://musescore.com/sheetmusic?text=${q}%20drums" target="_blank" rel="noopener">Abrir MuseScore ↗</a>
+              <button class="btn sm ghost" data-guide="museScore">❓ Como fazer?</button>
+            </div>
+          </div>
         </div>
+        <div class="cs-import">
+          <label class="btn primary filebtn">Importar pauta (.sng, .chart, .mid)<input type="file" data-c-file hidden></label>
+          <span class="sub">Escolhe o ficheiro em <b>Navegar → Transferências</b>. Fica guardado no iPad.</span>
+        </div>
+        <p class="sub small">Só para ver (não dá para importar): <a href="https://www.songsterr.com/?pattern=${q}" target="_blank" rel="noopener">Songsterr ↗</a></p>
         <div class="hint small" data-r="cmsg"></div>`;
       this.bindFile();
       return;
@@ -100,6 +118,8 @@ export class ChartPanel {
         <span class="nudge"><button class="btn sm" data-c="n-">−20 ms</button><button class="btn sm" data-c="n+">+20 ms</button></span>
         <button class="btn sm" data-c="bar-">− 1 compasso</button><button class="btn sm" data-c="bar+">+ 1 compasso</button>
         <button class="btn sm danger" data-c="remove">Remover pauta</button>
+        <button class="btn sm ghost" data-guide="syncChart">❓ Como sincronizar?</button>
+        <button class="btn sm ghost" data-guide="practiceSong">❓ Como praticar?</button>
       </div>
       <div class="sync-msg" data-r="cmsg"></div>
       <canvas class="chart-map" data-r="cmap" title="Toca num compasso para saltar para lá; arrasta para repetir uma parte"></canvas>
@@ -168,6 +188,16 @@ export class ChartPanel {
   action(a, btn) {
     const s = this.song;
     if (!s) return;
+    if (a === 'copy') {
+      const name = s.title && s.title !== 'Música nova' ? cleanTitle(s.title) : '';
+      const msg = this.host.querySelector('[data-r="cmsg"]');
+      if (!name) { msg.innerHTML = 'Ainda não sei o nome desta música: põe o vídeo a tocar uns segundos e tenta outra vez.'; return; }
+      msg.innerHTML = `A copiar: <b>${esc(name)}</b>…`;
+      copyText(name).then(ok => {
+        msg.innerHTML = ok ? `Copiado: <b>${esc(name)}</b>. Agora abre o Chorus Encore e cola na pesquisa.` : `Não consegui copiar. Escreve no site: <b>${esc(name)}</b>`;
+      });
+      return;
+    }
     if (a === 'align') return this.aligning ? this.endAlign() : this.startAlign();
     if (a === 'n-' || a === 'n+') { s.chartNudge = (s.chartNudge || 0) + (a === 'n+' ? 20 : -20); this.saved(); }
     if ((a === 'bar-' || a === 'bar+') && this.synced) {

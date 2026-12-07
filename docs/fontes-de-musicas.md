@@ -33,6 +33,8 @@ Com as duas, a app mostra a pauta e as pistas, avalia cada nota e guarda o resul
 
 Há uma comunidade enorme que faz pautas de bateria para jogos como o Clone Hero, com milhares de músicas rock/pop. A vantagem é que essas pautas são feitas **à medida da gravação original**: o tempo segue a música real, por isso a sincronização com o vídeo seria quase perfeita.
 
+- **Onde descarregar:** no site **Chorus Encore** — https://www.enchor.us/ (grátis, sem conta). Pesquisa o nome da música, escolhe um resultado com bateria (de preferência **Pro Drums**) e toca em **Download**. Se puderes escolher, o formato **.sng** é um só ficheiro. No computador também há o programa **Bridge** (github.com/Geomitron/Bridge), que pesquisa o mesmo catálogo.
+- **Na app:** no cartão **Pauta de bateria** há os botões **Copiar nome da música**, **Abrir Chorus Encore** e **❓ Como fazer?** (guia passo a passo).
 - **A app já lê estas pautas:** `notes.mid` (pista "PART DRUMS"), `notes.chart` e o pacote `.sng`. Se a pauta vier num `.zip`, toca nele na app Ficheiros do iPad para o abrir e escolhe o `notes.mid` ou o `notes.chart`.
 - As pautas marcadas como **Pro Drums** distinguem pratos e timbalões, por isso ficam exatas. Nas outras, a app usa o palpite habitual no rock: amarelo = hi-hat, azul = timbalão, verde = crash.
 - Os pacotes que se descarregam costumam incluir também o áudio da música, que **não é preciso** (a app usa o YouTube) e que tem direitos de autor. Só o `notes.mid` interessa.
@@ -65,8 +67,10 @@ Juntar as músicas de que **ele** gosta: a motivação conta mais do que a ordem
 
 ## Como juntar uma música à app (resumo)
 
+Na app, cada passo tem um botão **❓ Como fazer?** com um guia passo a passo (também em Configurar → Como usar).
+
 1. **Músicas → Cola o link do YouTube** (de preferência a versão *drumless*).
-2. No cartão **Pauta de bateria**, toca em **MuseScore** (já vem pesquisado), abre uma pauta com bateria e escolhe **Download → MIDI**.
-3. **Importar ficheiro MIDI** e escolhe o ficheiro em Transferências.
-4. Toca a bateria desde o início durante uns compassos: a app sincroniza sozinha.
+2. No cartão **Pauta de bateria**, escolhe **A. Clone Hero** (Copiar nome da música → Abrir Chorus Encore → Download) ou **B. MuseScore** (Download → MIDI).
+3. **Importar pauta** e escolhe o ficheiro em Navegar → Transferências (.sng, notes.chart, notes.mid ou .mid).
+4. Toca a bateria desde o início durante uns compassos: a app sincroniza sozinha (ou usa **A bateria começou**).
 5. Usa o **mapa da música** (arrasta para repetir uma parte), a velocidade a 75% e o **Acelerar a cada volta** até tocar a 100%.
