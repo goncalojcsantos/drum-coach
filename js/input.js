@@ -26,18 +26,37 @@ export class InputHub {
     if (!this.midiSupported) { this._setStatus('unsupported'); return false; }
     try {
       this.access = await navigator.requestMIDIAccess({ sysex: false });
-      this.access.onstatechange = () => this._bind();
-      this._bind();
-      return true;
     } catch (e) {
       console.warn('MIDI access failed', e);
       this._setStatus('denied');
       return false;
     }
+    // Só uma recusa do pedido conta como "recusada"; erros a seguir não.
+    try { this.access.onstatechange = () => this._bind(); } catch { /* sem eventos de ligação */ }
+    try { this._bind(); }
+    catch (e) { console.warn('MIDI bind failed', e); this.deviceNames = []; this._setStatus('nodevice'); }
+    // Algumas apps (Web MIDI Browser) não avisam quando um aparelho é ligado: verifica de vez em quando.
+    clearInterval(this._poll);
+    this._poll = setInterval(() => { if (this.status !== 'connected') { try { this._bind(); } catch { /* ignorado */ } } }, 2000);
+    return true;
+  }
+
+  // Lista as entradas MIDI. A app Web MIDI Browser usa um "shim" antigo em que inputs.values()
+  // não é iterável, por isso usa forEach / next() em vez de [...values()].
+  _inputs() {
+    const m = this.access.inputs, out = [];
+    if (!m) return out;
+    if (typeof m.forEach === 'function') { m.forEach((v) => out.push(v)); return out.filter(Boolean); }
+    if (typeof m.values === 'function') {
+      const it = m.values();
+      if (it && typeof it.next === 'function') { for (let r = it.next(); r && !r.done; r = it.next()) out.push(r.value); return out.filter(Boolean); }
+    }
+    if (typeof m.length === 'number') for (let i = 0; i < m.length; i++) out.push(m[i]);
+    return out.filter(Boolean);
   }
 
   _bind() {
-    const inputs = [...this.access.inputs.values()].filter(i => i.state !== 'disconnected');
+    const inputs = this._inputs().filter(i => i && i.state !== 'disconnected');
     for (const inp of inputs) inp.onmidimessage = (e) => this._onMidi(e);
     this.deviceNames = inputs.map(i => i.name || 'MIDI device');
     this._setStatus(inputs.length ? 'connected' : 'nodevice');
