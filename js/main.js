@@ -2,7 +2,7 @@ import { AudioEngine } from './audio.js';
 import { InputHub } from './input.js';
 import { Metronome } from './metronome.js';
 import { PADS, PAD, LANES, DEFAULT_MAP, WIZARD_ORDER, kitSvg } from './kit.js';
-import { judge, SessionStats, consistencyLabel, coachTip, drawHistogram, DIFFICULTY } from './timing.js';
+import { judge, SessionStats, consistencyLabel, coachTip, drawHistogram, diffSpec, normDiff, METER_MS } from './timing.js';
 import { store, players, save, dayKey, addPracticeSeconds, addSession, streak, exportAll, importAll } from './storage.js';
 import { LessonPlayer } from './lesson-player.js';
 import { Plan } from './plan.js';
@@ -12,8 +12,29 @@ import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 import { bindGuides } from './guide.js';
 
-const VERSION = '2026.12.07f';
+const VERSION = '2026.12.08a';
 bindGuides(document);
+
+// Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
+function syncDiffSegs() {
+  const k = normDiff(store.difficulty);
+  document.querySelectorAll('[data-diffseg] button').forEach(b => b.classList.toggle('on', b.dataset.v === k));
+  const sel = document.getElementById('prefDiff');
+  if (sel) sel.value = k;
+}
+function setDifficulty(k) {
+  store.difficulty = normDiff(k);
+  save();
+  syncDiffSegs();
+  layoutMeter();
+  histoDirty = true;
+  songs?.fb?.layout?.();
+  lessonPlayer?.fb?.layout?.();
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-diffseg] button');
+  if (b) setDifficulty(b.dataset.v);
+});
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const audio = new AudioEngine();
@@ -363,8 +384,8 @@ function showJudge(j, offset) {
 }
 
 function layoutMeter() {
-  const d = DIFFICULTY[store.difficulty] || DIFFICULTY.normal;
-  const R = 80;
+  const d = diffSpec(store.difficulty);
+  const R = METER_MS;
   const pct = (ms) => (ms / (2 * R)) * 100 + '%';
   const m = $('meter');
   m.querySelector('.off-l').style.width = pct(R - d.good);
@@ -378,8 +399,8 @@ function addMarker(offset, grade) {
   const m = $('meter');
   const k = document.createElement('div');
   k.className = 'marker';
-  const clamped = Math.max(-80, Math.min(80, offset));
-  k.style.left = (50 + (clamped / 160) * 100) + '%';
+  const clamped = Math.max(-METER_MS, Math.min(METER_MS, offset));
+  k.style.left = (50 + (clamped / (2 * METER_MS)) * 100) + '%';
   k.style.background = grade === 'perfect' ? 'var(--perfect)' : grade === 'good' ? 'var(--good)' : 'var(--off)';
   m.appendChild(k);
   requestAnimationFrame(() => { k.style.opacity = '0.15'; });
@@ -635,7 +656,7 @@ function initPrefs() {
     $('playerPill').textContent = v; $('prefPlayerTitle').textContent = v;
   };
   $('prefGoal').onchange = (e) => { store.goal = Math.max(5, +e.target.value || 20); updateTodayPill(); };
-  $('prefDiff').onchange = (e) => { store.difficulty = e.target.value; layoutMeter(); histoDirty = true; };
+  $('prefDiff').onchange = (e) => setDifficulty(e.target.value);
   $('prefVol').oninput = (e) => { store.clickVolume = +e.target.value; audio.volume = store.clickVolume; };
   $('prefClick').onchange = (e) => {
     store.clickSound = e.target.value; audio.clickSound = store.clickSound;
@@ -665,7 +686,8 @@ function refreshPrefs() {
   $('prefPlayerTitle').textContent = store.name || '—';
   $('prefName').value = store.name;
   $('prefGoal').value = store.goal;
-  $('prefDiff').value = store.difficulty;
+  $('prefDiff').value = normDiff(store.difficulty);
+  syncDiffSegs();
   $('prefColor').value = store.colorBy || 'hand';
   $('prefVol').value = store.clickVolume;
   $('prefClick').value = store.clickSound;

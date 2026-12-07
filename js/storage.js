@@ -18,7 +18,7 @@ const DEVICE_DEFAULTS = {
 const PLAYER_DEFAULTS = {
   name: '',
   goal: 20,               // minutos por dia
-  difficulty: 'normal',
+  difficulty: 'easy',
   metro: { bpm: 90, beats: 4, sub: 2, accent: true, subClick: false, countIn: true,
            gap: false, gapPlay: 2, gapMute: 2, trainer: false, trStep: 5, trEvery: 4, trTarget: 140 },
   days: {},               // 'AAAA-MM-DD' → segundos de prática

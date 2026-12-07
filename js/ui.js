@@ -1,5 +1,11 @@
 // Utilitários de interface partilhados.
-import { DIFFICULTY, consistencyLabel } from './timing.js';
+import { diffSpec, consistencyLabel, METER_MS, DIFFICULTY, normDiff } from './timing.js';
+
+// Seletor de exigência no tempo (Fácil / Médio / Difícil); main.js trata dos cliques (data-diffseg)
+export function diffSegHtml(cur) {
+  const k = normDiff(cur);
+  return `<div class="seg diff-seg" data-diffseg title="Quanto é preciso acertar no tempo">${Object.entries(DIFFICULTY).map(([id, d]) => `<button data-v="${id}" class="${id === k ? 'on' : ''}">${d.name}</button>`).join('')}</div>`;
+}
 
 export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -36,8 +42,8 @@ export class FeedbackPanel {
   }
 
   layout() {
-    const d = DIFFICULTY[this.getDiff()] || DIFFICULTY.normal;
-    const R = 80, pct = (ms) => (ms / (2 * R)) * 100 + '%', m = this.meter;
+    const d = diffSpec(this.getDiff());
+    const R = METER_MS, pct = (ms) => (ms / (2 * R)) * 100 + '%', m = this.meter;
     m.querySelector('.off-l').style.width = pct(R - d.good);
     m.querySelector('.good-l').style.width = pct(d.good - d.perfect);
     m.querySelector('.perfect').style.width = pct(2 * d.perfect);
@@ -63,7 +69,7 @@ export class FeedbackPanel {
   marker(offset, grade) {
     const k = document.createElement('div');
     k.className = 'marker';
-    k.style.left = (50 + (Math.max(-80, Math.min(80, offset)) / 160) * 100) + '%';
+    k.style.left = (50 + (Math.max(-METER_MS, Math.min(METER_MS, offset)) / (2 * METER_MS)) * 100) + '%';
     k.style.background = grade === 'perfect' ? 'var(--perfect)' : grade === 'good' ? 'var(--good)' : 'var(--off)';
     this.meter.appendChild(k);
     requestAnimationFrame(() => { k.style.opacity = '0.15'; });

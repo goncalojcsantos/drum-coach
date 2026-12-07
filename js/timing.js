@@ -1,13 +1,18 @@
 // Avaliação do tempo e estatísticas da sessão.
 
+// Níveis de exigência no tempo (ms): perfect/good = margens da avaliação; win = até onde uma pancada ainda conta para a nota
 export const DIFFICULTY = {
-  relaxed: { perfect: 30, good: 60 },
-  normal:  { perfect: 20, good: 40 },
-  pro:     { perfect: 12, good: 25 },
+  easy:   { perfect: 50, good: 100, win: 150, name: 'Fácil' },
+  medium: { perfect: 35, good: 70,  win: 120, name: 'Médio' },
+  hard:   { perfect: 20, good: 40,  win: 90,  name: 'Difícil' },
 };
+const DIFF_ALIAS = { relaxed: 'easy', normal: 'medium', pro: 'hard' };
+export const METER_MS = 130;   // escala dos medidores de tempo (±ms)
+export const normDiff = (k) => DIFFICULTY[k] ? k : (DIFF_ALIAS[k] || 'easy');
+export const diffSpec = (k) => DIFFICULTY[normDiff(k)];
 
-export function judge(offset, diff = 'normal') {
-  const d = DIFFICULTY[diff] || DIFFICULTY.normal;
+export function judge(offset, diff = 'easy') {
+  const d = diffSpec(diff);
   const a = Math.abs(offset);
   if (a <= d.perfect) return { grade: 'perfect', word: 'PERFEITO', points: 100 };
   if (a <= d.good) return { grade: 'good', word: offset < 0 ? 'ADIANTADO' : 'ATRASADO', points: 60 };
@@ -73,8 +78,8 @@ export function coachTip(s, gap) {
   return tips.join(' ');
 }
 
-// Histograma dos desvios (−80 … +80 ms)
-export function drawHistogram(canvas, hits, diff = 'normal') {
+// Histograma dos desvios (±METER_MS)
+export function drawHistogram(canvas, hits, diff = 'easy') {
   const dpr = window.devicePixelRatio || 1;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
@@ -82,14 +87,14 @@ export function drawHistogram(canvas, hits, diff = 'normal') {
   const c = canvas.getContext('2d');
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, w, h);
-  const range = 80, binMs = 5, nb = (range * 2) / binMs;
+  const range = METER_MS, binMs = 5, nb = (range * 2) / binMs;
   const bins = new Array(nb).fill(0);
   for (const hit of hits) {
     const i = Math.floor((Math.max(-range, Math.min(range - 0.01, hit.offset)) + range) / binMs);
     bins[i]++;
   }
   const max = Math.max(1, ...bins);
-  const d = DIFFICULTY[diff] || DIFFICULTY.normal;
+  const d = diffSpec(diff);
   const x = (ms) => ((ms + range) / (range * 2)) * w;
   // zones
   c.fillStyle = 'rgba(74,222,128,.10)'; c.fillRect(x(-d.perfect), 0, x(d.perfect) - x(-d.perfect), h - 14);
@@ -107,5 +112,5 @@ export function drawHistogram(canvas, hits, diff = 'normal') {
   }
   c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(x(0) - 0.5, 0, 1, h - 14);
   c.fillStyle = '#8d94b5'; c.font = '10px -apple-system, sans-serif'; c.textAlign = 'center';
-  for (const ms of [-80, -40, 0, 40, 80]) c.fillText(ms === 0 ? '0' : `${ms > 0 ? '+' : ''}${ms}ms`, Math.min(w - 16, Math.max(16, x(ms))), h - 2);
+  for (const ms of [-120, -60, 0, 60, 120]) c.fillText(ms === 0 ? '0' : `${ms > 0 ? '+' : ''}${ms}ms`, Math.min(w - 16, Math.max(16, x(ms))), h - 2);
 }

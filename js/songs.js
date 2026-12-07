@@ -1,7 +1,7 @@
 // Tocar com músicas do YouTube: biblioteca, sincronização por toques, loop A-B, velocidade e avaliação do tempo.
 
 import { judge, SessionStats, coachTip } from './timing.js';
-import { FeedbackPanel, fmtMs, fmtDur, esc } from './ui.js';
+import { FeedbackPanel, fmtMs, fmtDur, esc, diffSegHtml } from './ui.js';
 import { ChartPanel } from './chart-ui.js';
 
 const RATES = [0.5, 0.75, 0.9, 1];
@@ -111,6 +111,7 @@ export class Songs {
               <button class="btn" data-a="fwd5">+5 s</button>
               <div class="time" data-r="time">0:00 / 0:00</div>
               <div class="seg rates" data-r="rates">${RATES.map(r => `<button data-v="${r}">${Math.round(r * 100)}%</button>`).join('')}</div>
+              <span class="lbl">Exigência</span>${diffSegHtml(this.ctx.store.difficulty)}
             </div>
             <div class="row sc-loop">
               <span class="lbl">Loop</span>

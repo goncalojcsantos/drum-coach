@@ -2,11 +2,10 @@
 import { parseChartFile, Chart, align, addAnchor, videoOf, chartOf, chartGroup, cleanTitle } from './chart.js';
 import { Notation } from './notation.js';
 import { Highway, assignHands } from './highway.js';
-import { judge } from './timing.js';
+import { judge, diffSpec } from './timing.js';
 import { esc } from './ui.js';
 import { searchEncore, importEncore, fmtLen } from './encore.js';
 
-const WIN = 0.12;   // janela de avaliação (s, tempo real)
 
 export class ChartPanel {
   constructor(songs, host) {
@@ -359,7 +358,7 @@ export class ChartPanel {
     const g = chartGroup(hit.pad);
     if (g === 'hp') return true;   // pedal do hi-hat a marcar tempo: ignorado
     if (this.startV == null) this.startV = vh - 0.15;   // a contagem de falhas começa na primeira pancada
-    const win = WIN * rate;
+    const win = diffSpec(this.ctx.store.difficulty).win / 1000 * rate;
     let best = -1, bd = win;
     const notes = this.chart.notes, vt = this.vt;
     // procura à volta da posição atual
@@ -447,7 +446,7 @@ export class ChartPanel {
       // notas falhadas
       const rate = clock.rate || 1, notes = this.chart.notes;
       if (this.sweepI < this.lowerBound(v - 0.5)) this.sweepI = this.lowerBound(v - 0.5);
-      while (this.sweepI < notes.length && this.vt[this.sweepI] < v - WIN * rate) {
+      while (this.sweepI < notes.length && this.vt[this.sweepI] < v - diffSpec(this.ctx.store.difficulty).win / 1000 * rate) {
         const i = this.sweepI++;
         if (this.res.has(i) || notes[i].pad === 'hhPedal' || this.startV == null || this.vt[i] < this.startV) continue;
         this.res.set(i, 'miss');

@@ -6,8 +6,8 @@ import { LESSON, CATEGORIES, compile } from './lessons-data.js';
 import { Notation } from './notation.js';
 import { PAD } from './kit.js';
 import { Highway, assignHands } from './highway.js';
-import { judge } from './timing.js';
-import { FeedbackPanel, PAD_GROUP, fmtMs, starStr, esc } from './ui.js';
+import { judge, diffSpec } from './timing.js';
+import { FeedbackPanel, PAD_GROUP, fmtMs, starStr, esc, diffSegHtml } from './ui.js';
 
 const POINTS = { perfect: 100, good: 70, off: 35, miss: 0 };
 
@@ -63,6 +63,7 @@ export class LessonPlayer {
           </div>
           <div class="lc-opts">
             <div class="opt-group"><label>Modo</label><div class="seg" data-seg="mode"><button data-v="play">Tocar com tempo</button><button data-v="wait">Esperar por mim</button></div></div>
+            <div class="opt-group"><label>Exigência no tempo</label>${diffSegHtml(this.ctx.store.difficulty)}</div>
             <div class="opt-group"><label>Repetições</label><div class="seg" data-seg="reps"><button data-v="4">4×</button><button data-v="8">8×</button><button data-v="0">∞</button></div></div>
             <div class="opt-group"><label>Ver</label><div class="seg" data-seg="view"><button data-v="both">Pauta + pistas</button><button data-v="notation">Pauta</button><button data-v="highway">Pistas</button><button data-v="memory">De memória</button></div></div>
           </div>
@@ -263,7 +264,7 @@ export class LessonPlayer {
     if (this.hitLog.length > 80) this.hitLog.splice(0, 20);
   }
 
-  get windowMs() { return Math.min(120, Math.max(60, this.m.spacingMs * 0.55)); }
+  get windowMs() { return Math.min(diffSpec(this.ctx.store.difficulty).win, Math.max(60, this.m.spacingMs * 0.55)); }
 
   onHit(hit) {
     if (!this.active || !this.running) return;
