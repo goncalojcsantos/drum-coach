@@ -65,6 +65,12 @@ Andamentos aproximados (≈): a app mede o valor exato com **Sincronizar**.
 
 Juntar as músicas de que **ele** gosta: a motivação conta mais do que a ordem perfeita.
 
+## Músicas prontas (já sincronizadas)
+
+Em **Músicas → Músicas prontas a tocar** há 11 músicas com vídeo *drumless* e pauta já sincronizados: basta tocar em **+**.
+We Will Rock You, Seven Nation Army, Eye of the Tiger, Another One Bites the Dust, Livin' on a Prayer, Uptown Funk,
+Smells Like Teen Spirit, Wonderwall, Basket Case, Mr. Brightside e Enter Sandman.
+
 ## Como juntar uma música à app (resumo)
 
 Na app, cada passo tem um botão **❓ Como fazer?** com um guia passo a passo (também em Configurar → Como usar).

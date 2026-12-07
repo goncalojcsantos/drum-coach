@@ -3,6 +3,8 @@
 import { judge, SessionStats, coachTip } from './timing.js';
 import { FeedbackPanel, fmtMs, fmtDur, esc, diffSegHtml } from './ui.js';
 import { ChartPanel } from './chart-ui.js';
+import { READY } from './ready-songs.js';
+import { importEncore } from './encore.js';
 
 const RATES = [0.5, 0.75, 0.9, 1];
 
@@ -77,6 +79,11 @@ export class Songs {
     this.host.innerHTML = `
       <div class="songs-grid">
         <div class="card song-lib">
+          <div class="ready-box">
+            <h2>Músicas prontas a tocar</h2>
+            <div class="sub small">Já vêm com a pauta e sincronizadas com o vídeo (versão sem bateria). Toca em <b>+</b> para juntar à tua lista.</div>
+            <div class="ready-list" data-r="ready"></div>
+          </div>
           <h2>As tuas músicas</h2>
           <div class="song-list" data-r="list"></div>
           <div class="add-song">
@@ -142,6 +149,8 @@ export class Songs {
     this.host.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a) this.action(a, e);
+      const rd = e.target.closest('[data-ready]');
+      if (rd) return this.addReady(rd.dataset.ready, rd);
       const s = e.target.closest('[data-song]');
       if (s && !e.target.closest('[data-del]')) this.select(s.dataset.song);
       const d = e.target.closest('[data-del]');
@@ -181,7 +190,49 @@ export class Songs {
           <div class="sub">${s.chart ? 'com pauta' + (s.chartSync ? '' : ' (por sincronizar)') : s.bpm ? Math.round(s.bpm) + ' BPM' : 'por sincronizar'}${st ? ` · melhor ${st.best}%` : ''}</div></div>
         <button class="si-del" data-del="${s.id}" title="Remover">×</button>
       </div>`;
-    }).join('') : '<div class="hint">Ainda não tens músicas. Adiciona a primeira em baixo.</div>';
+    }).join('') : '<div class="hint">Ainda não tens músicas. Junta uma das músicas prontas acima, ou adiciona um link do YouTube em baixo.</div>';
+    this.renderReady();
+  }
+
+  renderReady() {
+    if (!this.r.ready) return;
+    const have = new Set(this.songs.map(s => s.ready).filter(Boolean));
+    this.r.ready.innerHTML = READY.map(R => `
+      <div class="ready-item${have.has(R.key) ? ' have' : ''}" data-ready="${R.key}">
+        <img src="https://i.ytimg.com/vi/${R.videoId}/default.jpg" alt="" loading="lazy">
+        <div class="si-text"><div class="si-title">${esc(R.title)}</div><div class="sub">${esc(R.artist)} · ${'●'.repeat(R.level)}${'○'.repeat(5 - R.level)}</div></div>
+        <span class="ready-add">${have.has(R.key) ? '✓' : '+'}</span>
+      </div>`).join('');
+  }
+
+  async addReady(key, el) {
+    const R = READY.find(x => x.key === key);
+    if (!R || el.classList.contains('busy')) return;
+    const list = this.songs;
+    let s = list.find(x => x.ready === key);
+    if (s && s.chart) { this.renderLibrary(); return this.select(s.id); }
+    el.classList.add('busy');
+    el.querySelector('.ready-add').textContent = '…';
+    try {
+      const data = await importEncore({ md5: R.md5, enc: 0, artist: R.artist, name: R.title });
+      delete data.title; delete data.format;
+      if (!s) {
+        s = { id: 's' + Date.now().toString(36), videoId: R.videoId, title: `${R.artist} - ${R.title}`, bpm: null, offset: null, beats: 4, grid: 2, nudge: 0, loopA: null, loopB: null, rate: 1, added: new Date().toISOString(), ready: key };
+        list.unshift(s);
+      }
+      s.chart = data;
+      s.chartName = `${R.artist} - ${R.title} (Clone Hero · ${R.charter})`;
+      s.chartSync = JSON.parse(JSON.stringify(R.sync));
+      s.chartNudge = 0;
+      this.saveSongs(list);
+      this.renderLibrary();
+      this.select(s.id);
+    } catch (err) {
+      this.r.addMsg.innerHTML = `<span class="bad">Não consegui carregar a pauta de "${esc(R.title)}": ${esc(err.message || 'erro de ligação')}. Tenta outra vez.</span>`;
+    } finally {
+      el.classList.remove('busy');
+      this.renderReady();
+    }
   }
 
   add() {

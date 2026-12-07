@@ -39,6 +39,8 @@ Serve the folder over HTTP (for example, `python -m http.server`). The keyboard 
 | `js/chart.js` | Drum-chart readers (MIDI, Clone Hero .mid/.chart/.sng), chart model, video alignment |
 | `js/highway.js` | Note highway (lanes with kit icons, hand colours, hit markers) |
 | `js/chart-ui.js` | Drum chart panel in the songs screen (notation, highway, scoring) |
+| `js/ready-songs.js` | 11 ready songs: drumless YouTube video + Clone Hero chart, pre-synced (offsets measured from audio) |
+| `tools/sync/` | Offline scripts used to measure those offsets (see its README) |
 | `js/encore.js` | In-app Chorus Encore search; fetches only the chart from a .sng via HTTP Range requests |
 | `js/guide.js` | Step-by-step "Como fazer?" guides (add a song, Clone Hero / MuseScore download, sync, practice) |
 | `js/editor.js` | Exercise editor |
