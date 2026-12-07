@@ -33,10 +33,13 @@ Com as duas, a app mostra a pauta e as pistas, avalia cada nota e guarda o resul
 
 Há uma comunidade enorme que faz pautas de bateria para jogos como o Clone Hero, com milhares de músicas rock/pop. A vantagem é que essas pautas são feitas **à medida da gravação original**: o tempo segue a música real, por isso a sincronização com o vídeo seria quase perfeita.
 
-- O ficheiro que interessa é o **`notes.mid`** (pista "PART DRUMS"). Usa um formato próprio, diferente do MIDI normal, e **a app ainda não o lê**. Dá para acrescentar.
+- **A app já lê estas pautas:** `notes.mid` (pista "PART DRUMS"), `notes.chart` e o pacote `.sng`. Se a pauta vier num `.zip`, toca nele na app Ficheiros do iPad para o abrir e escolhe o `notes.mid` ou o `notes.chart`.
+- As pautas marcadas como **Pro Drums** distinguem pratos e timbalões, por isso ficam exatas. Nas outras, a app usa o palpite habitual no rock: amarelo = hi-hat, azul = timbalão, verde = crash.
 - Os pacotes que se descarregam costumam incluir também o áudio da música, que **não é preciso** (a app usa o YouTube) e que tem direitos de autor. Só o `notes.mid` interessa.
 
 ## 4. Lista inicial de músicas para começar (rock/pop, ordem de dificuldade)
+
+Estas 15 músicas também estão na app, em **Lições → Grooves de músicas**: o ritmo principal de cada uma (versão simplificada), para preparar antes de tocar com a música. Cada lição tem um botão **Ouvir a música ↗** que procura a versão *drumless* no YouTube.
 
 Andamentos aproximados (≈): a app mede o valor exato com **Sincronizar**.
 

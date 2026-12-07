@@ -11,14 +11,14 @@ A drum practice web app for iPad and electronic drum kits (built around the Ales
 
 ## Features
 - **Hoje (daily plan):** a routine sized to each player's daily goal: warm-up rudiment, groove, reading, fills/dynamics, a song, and an inner-clock test. It advances automatically as lessons are completed, and gives coaching tips based on recent timing.
-- **Lições:** 50 lessons in 6 categories (fundamentals, rudiments, rock/pop grooves, fills, reading, dynamics) plus the player's own exercises.
+- **Lições:** 65 lessons in 7 categories (fundamentals, rudiments, rock/pop grooves, fills, reading, dynamics, song grooves) plus the player's own exercises. The song-groove pack has simplified main grooves from 15 well-known rock/pop songs, each with a button that searches YouTube for a drumless version.
   - Real drum notation (SVG) and a scrolling note highway. A "De memória" view hides the notes.
   - Every note is scored for drum and timing: perfect/early/late/missed/extra. Accents and ghost notes are checked for dynamics.
   - Modes: play in time, or "Esperar por mim" (waits for the right drum). Auto-BPM, 4×/8×/∞ repetitions.
   - Results with stars, a per-note heatmap on the notation, tips, records. "Completed" means 2 stars at 80% of the target tempo or faster; "mastered" means 3 stars at the target tempo.
 - **Exercise editor:** step grid (notes, accents, ghost notes, open hi-hat) with live notation preview and playback. Custom exercises are practised with full scoring, for example the teacher's homework or grooves from songs.
 - **Músicas (YouTube play-along):** song library, tap-to-sync from the snare (tempo and phase found by regression), verification click, fine nudge, A-B loop, 50–100% speed with optional speed-up on each loop, beat-level timing scoring and saved results. Uses the official embedded player (youtube-nocookie).
-- **Drum charts for songs:** import a MIDI file with the drum part (for example from MuseScore: Download → MIDI) into any YouTube song. Buttons open MuseScore and Songsterr already searched for the video's title. The chart is aligned with the video automatically from a few bars of playing (it also corrects small tempo differences and can be re-synced at any point to fix drift), or roughly with one tap when the drums start, then fine-tuned with ±20 ms and ±1 bar. While the video plays, the app shows scrolling notation pages and a note highway, scores every note (perfect/early/late/missed/extra), can play the chart's drums with synth sounds to check the sync, and saves the result.
+- **Drum charts for songs:** import the drum part into any YouTube song: a standard MIDI file (for example from MuseScore: Download → MIDI) or a Clone Hero chart (`notes.mid` in Rock Band format with Pro Drums tom markers, `notes.chart`, or a `.sng` package). Buttons open MuseScore and Songsterr already searched for the video's title. The chart is aligned with the video automatically from a few bars of playing (it also corrects small tempo differences and can be re-synced at any point to fix drift), or roughly with one tap when the drums start, then fine-tuned with ±20 ms and ±1 bar. While the video plays, the app shows scrolling notation pages and a note highway, scores every note (perfect/early/late/missed/extra), can play the chart's drums with synth sounds to check the sync, and saves the result.
 - **Metrónomo:** subdivisions, accent, count-in, gap click, speed trainer, tap tempo, live timing meter and histogram, scrolling timeline.
 - **Kit:** live kit view and velocity/evenness statistics per pad.
 - **Progresso:** daily goal ring, streak, 14-day chart, totals, skills per category, session history.
@@ -36,7 +36,8 @@ Serve the folder over HTTP (for example, `python -m http.server`). The keyboard 
 | `js/notation.js` | SVG drum notation renderer |
 | `js/plan.js` | Daily plan and lesson library screens |
 | `js/songs.js` | YouTube play-along |
-| `js/chart.js` | MIDI drum-chart reader, chart model, video alignment |
+| `js/chart.js` | Drum-chart readers (MIDI, Clone Hero .mid/.chart/.sng), chart model, video alignment |
+| `js/highway.js` | Note highway (lanes with kit icons, hand colours, hit markers) |
 | `js/chart-ui.js` | Drum chart panel in the songs screen (notation, highway, scoring) |
 | `js/editor.js` | Exercise editor |
 | `js/metronome.js` | Look-ahead scheduler on the Web Audio clock (grid) |

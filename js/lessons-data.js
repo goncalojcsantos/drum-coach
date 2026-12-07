@@ -11,6 +11,7 @@ export const CATEGORIES = [
   { id: 'fill',   name: 'Fills',       desc: 'Passagens entre secções da música.' },
   { id: 'read',   name: 'Leitura',     desc: 'Ler figuras rítmicas na pauta.' },
   { id: 'dyn',    name: 'Dinâmica',    desc: 'Acentos e ghost notes: tocar com intenção.' },
+  { id: 'song',   name: 'Grooves de músicas', desc: 'O ritmo de músicas conhecidas, para preparar antes de tocar com a música.' },
   { id: 'mine',   name: 'Os meus exercícios', desc: 'Grooves de músicas, trabalhos de casa do professor…' },
 ];
 
@@ -151,6 +152,40 @@ export const LESSONS = [
     { bpm: [60, 95], sub: 4, tracks: { hh: 'x-x- x-x- x-x- x-x-', sn: '---g X--g -g-- X---', bd: 'x--- ---- x-x- ----' } }),
   L('d5', 'dyn', 'Acentos em tercinas', 'Acento a cada três notas: o acento muda de mão.',
     { bpm: [55, 95], sub: 3, tracks: { sn: 'Xxx Xxx Xxx Xxx' }, stick: 'RLRLRLRLRLRL' }),
+
+  // ---------------------------------------------------------------- Grooves de músicas
+  // Versões simplificadas do ritmo principal, ao andamento aproximado da música (alvo = BPM da gravação).
+  // song = termos para procurar a música (o leitor mostra um botão para a encontrar no YouTube).
+  L('sg1', 'song', 'We Will Rock You (Queen)', 'Bum-bum-PÁ: dois bombos e uma tarola, sempre igual. O desafio é não acelerar.',
+    { bpm: [70, 81], song: 'Queen We Will Rock You', tracks: { sn: '--x---x-', bd: 'xx--xx--' } }),
+  L('sg2', 'song', 'Billie Jean (Michael Jackson)', 'Hi-hat em colcheias muito regulares, bombo no 1 e 3, tarola no 2 e 4. Toca como uma máquina: igual do início ao fim.',
+    { bpm: [80, 117], song: 'Michael Jackson Billie Jean', tracks: { hh: 'xxxxxxxx', sn: '--x---x-', bd: 'x---x---' } }),
+  L('sg3', 'song', 'Another One Bites the Dust (Queen)', 'Bombo nos quatro tempos ("four on the floor"), tarola no 2 e 4, hi-hat em colcheias.',
+    { bpm: [80, 110], song: 'Queen Another One Bites the Dust', tracks: { hh: 'xxxxxxxx', sn: '--x---x-', bd: 'x-x-x-x-' } }),
+  L('sg4', 'song', 'Seven Nation Army (The White Stripes)', 'Versão simplificada: bombo e timbalão juntos nos quatro tempos, como uma marcha. No refrão, junta o crash no 1.',
+    { bpm: [90, 124], song: 'The White Stripes Seven Nation Army', bars: 2, tracks: { cr: '-------- x-------', t3: 'x-x-x-x- --x-x-x-', bd: 'x-x-x-x- x-x-x-x-' } }),
+  L('sg5', 'song', 'Back in Black (AC/DC)', 'Rock clássico simplificado: hi-hat em colcheias, tarola forte no 2 e 4, bombo no 1, 3 e "3 e". Crash no início de cada volta.',
+    { bpm: [70, 94], song: 'AC/DC Back in Black', bars: 2, tracks: { cr: 'x------- --------', hh: '-xxxxxxx xxxxxxxx', sn: '--X---X- --X---X-', bd: 'x---xx-- x---xx--' } }),
+  L('sg6', 'song', 'Highway to Hell (AC/DC)', 'Versão simplificada: groove de rock direto, com crash a marcar o início de cada frase. Constância acima de tudo.',
+    { bpm: [85, 116], song: 'AC/DC Highway to Hell', bars: 2, tracks: { cr: 'x------- --------', hh: '-xxxxxxx xxxxxxxx', sn: '--x---x- --x---x-', bd: 'x---x--- x---x-x-' } }),
+  L('sg7', 'song', 'Zombie (The Cranberries)', 'Versão simplificada: lento e pesado. Tarola bem forte no 2 e 4, bombo no 1, 3 e "3 e".',
+    { bpm: [70, 84], song: 'The Cranberries Zombie', tracks: { hh: 'xxxxxxxx', sn: '--X---X-', bd: 'x---xx--' } }),
+  L('sg8', 'song', 'Wonderwall (Oasis)', 'Versão simplificada: semicolcheias no hi-hat (mão direita sozinha ou D-E alternado), tarola no 2 e 4, bombo no 1, "2 e" e 3.',
+    { bpm: [65, 87], song: 'Oasis Wonderwall', sub: 4, tracks: { hh: 'xxxxxxxxxxxxxxxx', sn: '----x-------x---', bd: 'x-----x-x-------' } }),
+  L('sg9', 'song', 'Come As You Are (Nirvana)', 'Versão simplificada: groove de rock com bombo no 1, "2 e" e 3. Hi-hat meio aberto, a soar.',
+    { bpm: [90, 120], song: 'Nirvana Come As You Are', tracks: { hh: 'xxxxxxxx', sn: '--x---x-', bd: 'x--xx---' } }),
+  L('sg10', 'song', 'Smells Like Teen Spirit (Nirvana)', 'Refrão simplificado: hi-hat aberto em colcheias, tarola forte, bombo no 1, "2 e" e 3. Muita energia mas sem acelerar.',
+    { bpm: [90, 117], song: 'Nirvana Smells Like Teen Spirit', tracks: { hh: 'oooooooo', sn: '--X---X-', bd: 'x--xx---' } }),
+  L('sg11', 'song', 'Uptown Funk (Mark Ronson ft. Bruno Mars)', 'Groove funk simplificado: acentos no 2 e 4 e ghost notes muito leves na tarola. O segredo é a diferença entre forte e fraco.',
+    { bpm: [80, 115], song: 'Mark Ronson Uptown Funk', sub: 4, tracks: { hh: 'x-x-x-x-x-x-x-x-', sn: '----X--g-g--X---', bd: 'x-----x---x-----' } }),
+  L('sg12', 'song', "Livin' on a Prayer (Bon Jovi)", 'Versão simplificada: rock dos anos 80 com bombo no 1, "2 e" e 3, e crash a abrir cada frase.',
+    { bpm: [90, 123], song: "Bon Jovi Livin' on a Prayer", bars: 2, tracks: { cr: 'x------- --------', hh: '-xxxxxxx xxxxxxxx', sn: '--x---x- --x---x-', bd: 'x--xx--- x--xx---' } }),
+  L('sg13', 'song', "Sweet Child o' Mine (Guns N' Roses)", 'Versão simplificada: groove de rock a meio gás, com bombo no 1, "1 e" e 3.',
+    { bpm: [90, 125], song: "Guns N' Roses Sweet Child o' Mine", tracks: { hh: 'xxxxxxxx', sn: '--x---x-', bd: 'xx--x---' } }),
+  L('sg14', 'song', 'Mr. Brightside (The Killers)', 'Versão simplificada: rápido e constante. Hi-hat em colcheias e bombo nos quatro tempos. Treino de resistência: começa devagar.',
+    { bpm: [100, 148], song: 'The Killers Mr. Brightside', tracks: { hh: 'xxxxxxxx', sn: '--x---x-', bd: 'x-x-x-x-' } }),
+  L('sg15', 'song', 'Enter Sandman (Metallica)', 'Versão simplificada: rock pesado com crash no 1 e bombo no 1, "2 e" e 3.',
+    { bpm: [90, 123], song: 'Metallica Enter Sandman', bars: 2, tracks: { cr: 'x------- --------', hh: '-xxxxxxx xxxxxxxx', sn: '--X---X- --X---X-', bd: 'x--xx--- x--xx-x-' } }),
 ];
 
 export const LESSON = Object.fromEntries(LESSONS.map(l => [l.id, l]));

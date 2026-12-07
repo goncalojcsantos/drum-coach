@@ -24,7 +24,8 @@ const CYMBALS = new Set(['hhClosed', 'hhOpen', 'ride', 'crash']);
 
 // Atribui mãos às notas: [{pos (em tempos, ex. 2.25), pad, stick?}] → muda n.hand para 'R' | 'L' | null (pés)
 // Regras: sticking escrito tem prioridade; com prato em simultâneo, prato = direita e o resto = esquerda;
-// senão, alterna pela subdivisão (semicolcheias: 1 e & a = D E D E; colcheias: D no tempo, E no "&"; tercinas D E D).
+// pratos sozinhos: direita (alternam só nas semicolcheias); tarola/timbalões sozinhos alternam pela subdivisão
+// (semicolcheias: 1 e & a = D E D E; colcheias: D no tempo, E no "&"; tercinas D E D E…).
 export function assignHands(notes, sub) {
   const byPos = new Map();
   for (const n of notes) {
@@ -42,6 +43,8 @@ export function assignHands(notes, sub) {
       if (hasCym && hands.length > 1) { n.hand = CYMBALS.has(n.pad) ? 'R' : 'L'; continue; }
       const frac = n.pos - Math.floor(n.pos + 1e-6);
       const s = sub || 4;
+      // pratos (hi-hat/ride): mão direita; só alternam nas semicolcheias "e" e "a"
+      if (CYMBALS.has(n.pad) && s !== 3) { n.hand = Math.round(frac * 4) % 2 === 1 ? 'L' : 'R'; continue; }
       const idx = Math.round(frac * (s === 3 ? 3 : s === 2 ? 2 : 4));
       if (s === 3) n.hand = (Math.round(n.pos * 3)) % 2 === 0 ? 'R' : 'L';
       else n.hand = idx % 2 === 0 ? 'R' : 'L';

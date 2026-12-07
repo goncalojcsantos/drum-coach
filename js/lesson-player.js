@@ -45,6 +45,7 @@ export class LessonPlayer {
         <button class="btn" data-a="back">‹ Voltar</button>
         <div class="lh-text"><div class="lesson-cat" data-r="cat"></div><h2 data-r="title"></h2><div class="hint" data-r="desc"></div></div>
         <button class="btn hidden" data-a="edit">Editar</button>
+        <a class="btn hidden" data-r="songLink" target="_blank" rel="noopener">Ouvir a música ↗</a>
         <div class="lesson-best" data-r="best"></div>
       </div>
       <div class="card notation-card"><div data-r="notation" class="notation-host"></div></div>
@@ -148,6 +149,8 @@ export class LessonPlayer {
     this.r.title.textContent = L.title;
     this.r.desc.textContent = L.desc;
     this.host.querySelector('[data-a="edit"]').classList.toggle('hidden', !L.custom);
+    this.r.songLink.classList.toggle('hidden', !L.song);
+    if (L.song) this.r.songLink.href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(L.song + ' drumless');
     this.renderBest();
     this.bpm = rec?.lastBpm || L.bpm[0];
     this.renderBpm();

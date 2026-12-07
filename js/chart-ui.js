@@ -1,5 +1,5 @@
 // Pauta de bateria sincronizada com o vídeo do YouTube: importação, alinhamento, pauta + pistas e avaliação nota a nota.
-import { parseMidi, Chart, align, addAnchor, videoOf, chartOf, chartGroup, cleanTitle } from './chart.js';
+import { parseChartFile, Chart, align, addAnchor, videoOf, chartOf, chartGroup, cleanTitle } from './chart.js';
 import { Notation } from './notation.js';
 import { Highway, assignHands } from './highway.js';
 import { judge } from './timing.js';
@@ -77,8 +77,8 @@ export class ChartPanel {
           <div class="cs"><b>1.</b> Procura a pauta:
             <a class="btn sm" href="https://musescore.com/sheetmusic?text=${q}%20drums" target="_blank" rel="noopener">MuseScore</a>
             <a class="btn sm" href="https://www.songsterr.com/?pattern=${q}" target="_blank" rel="noopener">Songsterr</a></div>
-          <div class="cs"><b>2.</b> No MuseScore, abre uma pauta com bateria e escolhe <b>Download → MIDI</b> (precisa de conta gratuita). Também serve qualquer ficheiro <b>.mid</b> com bateria (Guitar Pro: Ficheiro → Exportar → MIDI).</div>
-          <div class="cs"><b>3.</b> <label class="btn primary sm filebtn">Importar ficheiro MIDI<input type="file" data-c-file hidden></label> <span class="sub">fica guardado no iPad</span></div>
+          <div class="cs"><b>2.</b> No MuseScore, abre uma pauta com bateria e escolhe <b>Download → MIDI</b> (precisa de conta gratuita). Também serve qualquer ficheiro <b>.mid</b> com bateria, ou uma pauta do <b>Clone Hero</b> (<b>notes.mid</b>, <b>notes.chart</b> ou pacote <b>.sng</b>; se vier em .zip, toca nele na app Ficheiros para o abrir). As do Clone Hero seguem a gravação original, por isso sincronizam muito bem.</div>
+          <div class="cs"><b>3.</b> <label class="btn primary sm filebtn">Importar pauta (.mid, .chart, .sng)<input type="file" data-c-file hidden></label> <span class="sub">fica guardada no iPad</span></div>
         </div>
         <div class="hint small" data-r="cmsg"></div>`;
       this.bindFile();
@@ -136,12 +136,14 @@ export class ChartPanel {
       if (!f) return;
       const msg = this.host.querySelector('[data-r="cmsg"]');
       try {
-        if (f.size > 2e6) throw new Error('Ficheiro demasiado grande para um MIDI.');
-        const data = parseMidi(await f.arrayBuffer());
-        delete data.title;
+        const isSng = /\.sng$/i.test(f.name);
+        if (f.size > (isSng ? 80e6 : 4e6)) throw new Error('Ficheiro demasiado grande para uma pauta.');
+        const data = parseChartFile(await f.arrayBuffer());
         const s = this.song;
+        const fileName = f.name.replace(/\.(mid|midi|chart|sng)$/i, '');
+        s.chartName = (data.title || (/^notes$/i.test(fileName) ? '' : fileName) || 'Pauta') + (data.format && data.format !== 'MIDI' ? ` (${data.format})` : '');
+        delete data.title; delete data.format;
         s.chart = data;
-        s.chartName = f.name.replace(/\.(mid|midi)$/i, '');
         s.chartSync = null;
         s.chartNudge = 0;
         this.s.saveSongs();

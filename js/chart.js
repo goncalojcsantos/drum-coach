@@ -25,7 +25,7 @@ export function parseMidi(buf) {
   if (div & 0x8000) throw new Error('Formato de tempo MIDI (SMPTE) não suportado.');
   const ppq = div;
   let p = 8 + hdrLen;
-  const tempos = [], sigs = [], raw = [], names = [];
+  const tempos = [], sigs = [], raw = [], names = [], texts = [];
   let title = '';
   for (let t = 0; t < ntrks && p + 8 <= u8.length; t++) {
     // salta blocos desconhecidos
@@ -46,7 +46,8 @@ export function parseMidi(buf) {
         if (type === 0x58 && l >= 2) sigs.push([tick, u8[p], 2 ** u8[p + 1]]);
         if (type === 0x03 || type === 0x01) {
           const s = new TextDecoder('utf-8').decode(u8.subarray(p, p + l)).trim();
-          if (type === 0x03) names[t] = s;
+          if (type === 0x03 && names[t] == null) names[t] = s;
+          if (type === 0x01) (texts[t] ||= []).push(s);
           if (t === 0 && type === 0x03 && s) title = title || s;
         }
         p += l;
@@ -59,30 +60,176 @@ export function parseMidi(buf) {
       if (hi === 0xc0 || hi === 0xd0) { p++; continue; }
       const d1 = u8[p++], d2 = u8[p++];
       if (hi === 0x90 && d2 > 0) raw.push({ tick, ch, note: d1, vel: d2, track: t });
+      else if (hi === 0x80 || hi === 0x90) raw.push({ tick, ch, note: d1, vel: 0, off: true, track: t });
     }
     p = end;
   }
-  // pista de bateria: canal 10; senão, pista com nome de bateria
-  let drums = raw.filter(n => n.ch === 9);
-  if (!drums.length) {
-    const tr = names.findIndex(n => /drum|bateria|percus|kit/i.test(n || ''));
-    if (tr >= 0) drums = raw.filter(n => n.track === tr);
-  }
-  const seen = new Set(), notes = [];
-  for (const n of drums) {
-    const pad = GM[n.note];
-    if (!pad) continue;
-    const pi = CHART_PADS.indexOf(pad);
-    const k = n.tick + ':' + pi;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    notes.push([n.tick, pi, n.vel]);
-  }
-  if (!notes.length) throw new Error('Não encontrei bateria neste ficheiro. Confirma que o MIDI tem a pista de bateria.');
-  notes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   tempos.sort((a, b) => a[0] - b[0]);
   sigs.sort((a, b) => a[0] - b[0]);
-  return { ppq, tempos: dedupe(tempos), sigs: dedupe(sigs), notes, title };
+  // Pautas de jogos de ritmo (Clone Hero / Rock Band): pista "PART DRUMS" com notas 95–101 e marcadores de timbalão
+  const rb = names.findIndex(n => /^PART DRUMS?$/i.test((n || '').trim()));
+  if (rb >= 0) {
+    const evs = raw.filter(n => n.track === rb);
+    const dyn = (texts[rb] || []).some(x => /ENABLE_CHART_DYNAMICS/i.test(x));
+    const notes = rbDrumNotes(evs, dyn);
+    return finish({ ppq, tempos, sigs, notes, title, format: 'Clone Hero / Rock Band' });
+  }
+  // pista de bateria: canal 10; senão, pista com nome de bateria
+  let drums = raw.filter(n => n.ch === 9 && !n.off);
+  if (!drums.length) {
+    const tr = names.findIndex(n => /drum|bateria|percus|kit/i.test(n || ''));
+    if (tr >= 0) drums = raw.filter(n => n.track === tr && !n.off);
+  }
+  const notes = [];
+  for (const n of drums) { const pad = GM[n.note]; if (pad) notes.push([n.tick, CHART_PADS.indexOf(pad), n.vel]); }
+  return finish({ ppq, tempos, sigs, notes, title, format: 'MIDI' });
+}
+
+// limpa duplicados, ordena e valida
+function finish(d) {
+  const seen = new Set(), notes = [];
+  for (const n of d.notes) {
+    if (n[1] < 0) continue;
+    const k = n[0] + ':' + n[1];
+    if (seen.has(k)) continue;
+    seen.add(k);
+    notes.push(n);
+  }
+  if (!notes.length) throw new Error('Não encontrei bateria neste ficheiro. Confirma que tem a parte da bateria.');
+  notes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return { ppq: d.ppq, tempos: dedupe(d.tempos.slice().sort((a, b) => a[0] - b[0])), sigs: dedupe(d.sigs.slice().sort((a, b) => a[0] - b[0])), notes, title: d.title || '', format: d.format };
+}
+
+const pi = (pad) => CHART_PADS.indexOf(pad);
+
+// Converte as 5 "cores" dos jogos de ritmo em peças do kit.
+// lane: 0 bombo, 1 vermelho, 2 amarelo, 3 azul, 4 verde (4 pistas) / laranja (5 pistas), 5 verde (5 pistas)
+// mode: 'pro' (pratos/timbalões marcados), 'five' (5 pistas) ou 'basic' (sem marcas: palpite habitual no rock)
+function laneToPad(lane, mode, tom) {
+  if (lane === 0) return 'kick';
+  if (lane === 1) return 'snare';
+  if (mode === 'five') return ['', '', 'hhClosed', 'tom2', 'crash', 'tom3'][lane];
+  if (mode === 'pro') return lane === 2 ? (tom ? 'tom1' : 'hhClosed') : lane === 3 ? (tom ? 'tom2' : 'ride') : (tom ? 'tom3' : 'crash');
+  return ['', '', 'hhClosed', 'tom2', 'crash'][lane];
+}
+
+// .mid estilo Rock Band: notas Expert 96–101 (95 = bombo duplo), marcadores de timbalão 110/111/112
+function rbDrumNotes(evs, dynamics) {
+  evs = evs.slice().sort((a, b) => a.tick - b.tick || (a.off ? -1 : 1));
+  const spans = { 110: [], 111: [], 112: [] }, open = {};
+  for (const e of evs) {
+    if (!spans[e.note]) continue;
+    if (!e.off) { if (open[e.note] == null) open[e.note] = e.tick; }
+    else if (open[e.note] != null) { spans[e.note].push([open[e.note], e.tick]); open[e.note] = null; }
+  }
+  for (const k of Object.keys(open)) if (open[k] != null) spans[k].push([open[k], Infinity]);
+  const pro = spans[110].length + spans[111].length + spans[112].length > 0;
+  const five = evs.some(e => !e.off && e.note === 101);
+  const mode = five && !pro ? 'five' : pro ? 'pro' : 'basic';
+  const inSpan = (m, t) => spans[m].some(([a, b]) => t >= a && t < b);
+  const out = [];
+  for (const e of evs) {
+    if (e.off || e.note < 95 || e.note > 101) continue;
+    const lane = e.note <= 96 ? 0 : e.note - 96;
+    const tom = lane >= 2 && lane <= 4 && inSpan(108 + lane, e.tick);
+    const vel = dynamics ? (e.vel >= 127 ? 125 : e.vel <= 1 ? 40 : 100) : 100;
+    out.push([e.tick, pi(laneToPad(lane, mode, tom)), vel]);
+  }
+  return out;
+}
+
+// .chart (texto) do Clone Hero: [Song] Resolution, [SyncTrack] B/TS, [ExpertDrums] "tick = N tipo duração"
+export function parseChartText(text) {
+  const sections = {};
+  for (const m of text.replace(/^\uFEFF/, '').matchAll(/\[([^\]]+)\]\s*\{([\s\S]*?)\}/g)) sections[m[1].trim()] = m[2];
+  const song = sections.Song || '';
+  const kv = (k) => (song.match(new RegExp('^\\s*' + k + '\\s*=\\s*"?([^"\\r\\n]*)"?', 'mi')) || [])[1];
+  const ppq = parseInt(kv('Resolution'), 10) || 192;
+  const tempos = [], sigs = [];
+  for (const line of (sections.SyncTrack || '').split(/\r?\n/)) {
+    let m = line.match(/^\s*(\d+)\s*=\s*B\s+(\d+)/);
+    if (m) { const bpm = +m[2] / 1000; if (bpm > 0) tempos.push([+m[1], Math.round(60e6 / bpm)]); continue; }
+    m = line.match(/^\s*(\d+)\s*=\s*TS\s+(\d+)(?:\s+(\d+))?/);
+    if (m) sigs.push([+m[1], +m[2], 2 ** (m[3] != null ? +m[3] : 2)]);
+  }
+  const body = sections.ExpertDrums ?? sections.HardDrums ?? sections.MediumDrums ?? sections.EasyDrums;
+  if (body == null) throw new Error('Este ficheiro .chart não tem a parte da bateria.');
+  const byTick = new Map();
+  for (const line of body.split(/\r?\n/)) {
+    const m = line.match(/^\s*(\d+)\s*=\s*N\s+(\d+)\s+(\d+)/);
+    if (!m) continue;
+    const t = +m[1];
+    if (!byTick.has(t)) byTick.set(t, new Set());
+    byTick.get(t).add(+m[2]);
+  }
+  let anyCym = false, five = false;
+  for (const set of byTick.values()) { if (set.has(66) || set.has(67) || set.has(68)) anyCym = true; if (set.has(5)) five = true; }
+  const mode = five ? 'five' : anyCym ? 'pro' : 'basic';
+  const notes = [];
+  for (const [t, set] of byTick) {
+    for (const lane of set) {
+      if (lane > 5 && lane !== 32) continue;
+      const L = lane === 32 ? 0 : lane;
+      // no .chart, as notas são timbalões por omissão; o marcador 66/67/68 torna-as prato
+      const tom = mode === 'pro' && L >= 2 && L <= 4 && !set.has(64 + L);
+      const vel = L >= 1 && set.has(33 + L) ? 125 : L >= 1 && set.has(39 + L) ? 40 : 100;
+      notes.push([t, pi(laneToPad(L, mode, tom)), vel]);
+    }
+  }
+  const name = kv('Name'), artist = kv('Artist');
+  return finish({ ppq, tempos, sigs, notes, title: [artist, name].filter(Boolean).join(' - '), format: 'Clone Hero (.chart)' });
+}
+
+// Pacote .sng (Clone Hero): extrai notes.mid ou notes.chart
+export function parseSng(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  const num = (o) => Number(dv.getBigUint64(o, true));
+  const dec = new TextDecoder('utf-8');
+  const mask = u8.subarray(10, 26);
+  let p = 26;
+  const metaLen = num(p); p += 8;
+  const metaEnd = p + metaLen;
+  const metaCount = num(p); p += 8;
+  const meta = {};
+  for (let i = 0; i < metaCount && p < metaEnd; i++) {
+    const kl = dv.getInt32(p, true); p += 4; const k = dec.decode(u8.subarray(p, p + kl)); p += kl;
+    const vl = dv.getInt32(p, true); p += 4; const v = dec.decode(u8.subarray(p, p + vl)); p += vl;
+    meta[k] = v;
+  }
+  p = metaEnd;
+  const idxLen = num(p); p += 8;
+  const idxEnd = p + idxLen;
+  const count = num(p); p += 8;
+  const files = [];
+  for (let i = 0; i < count && p < idxEnd; i++) {
+    const nl = u8[p]; p += 1;
+    const name = dec.decode(u8.subarray(p, p + nl)); p += nl;
+    const len = num(p); p += 8;
+    const off = num(p); p += 8;
+    files.push({ name, len, off });
+  }
+  const dataStart = idxEnd + 8;
+  const pick = files.find(f => /(^|\/)notes\.mid$/i.test(f.name)) || files.find(f => /(^|\/)notes\.chart$/i.test(f.name)) || files.find(f => /\.(mid|chart)$/i.test(f.name));
+  if (!pick) throw new Error('Este pacote .sng não tem pauta (notes.mid / notes.chart).');
+  const base = pick.off + pick.len <= u8.length ? pick.off : dataStart + pick.off;
+  const out = new Uint8Array(pick.len);
+  for (let i = 0; i < pick.len; i++) out[i] = u8[base + i] ^ mask[i & 15] ^ (i & 0xff);
+  const d = /\.chart$/i.test(pick.name) ? parseChartText(dec.decode(out)) : parseMidi(out.buffer);
+  const title = [meta.artist, meta.name].filter(Boolean).join(' - ');
+  if (title) d.title = title;
+  return d;
+}
+
+// Lê qualquer ficheiro de pauta suportado (.mid, .chart, .sng)
+export function parseChartFile(buf) {
+  const u8 = new Uint8Array(buf);
+  const head = String.fromCharCode(...u8.subarray(0, 6));
+  if (head.startsWith('MThd')) return parseMidi(buf);
+  if (head === 'SNGPKG') return parseSng(buf);
+  const text = new TextDecoder('utf-8').decode(u8);
+  if (/\[Song\]/i.test(text) && /Drums\]/i.test(text)) return parseChartText(text);
+  if (/\[Song\]/i.test(text)) throw new Error('Este ficheiro .chart não tem a parte da bateria.');
+  throw new Error('Formato não reconhecido. Usa um ficheiro .mid, .chart ou .sng.');
 }
 
 function dedupe(list) {
