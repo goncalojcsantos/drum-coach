@@ -27,6 +27,7 @@ const PLAYER_DEFAULTS = {
   plan: {},               // { date, spent: { blocoId: segundos } }
   songStats: {},          // id da música → { best, plays }
   lessonOpts: null,       // últimas opções do leitor de lições
+  colorBy: 'hand',        // cor das notas nas pistas: 'hand' (mão direita/esquerda) ou 'pad' (peça)
 };
 
 const DEVICE_KEYS = new Set(Object.keys(DEVICE_DEFAULTS));

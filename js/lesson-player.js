@@ -4,7 +4,8 @@
 import { Metronome } from './metronome.js';
 import { LESSON, CATEGORIES, compile } from './lessons-data.js';
 import { Notation } from './notation.js';
-import { PAD, LANES } from './kit.js';
+import { PAD } from './kit.js';
+import { Highway, assignHands } from './highway.js';
 import { judge } from './timing.js';
 import { FeedbackPanel, PAD_GROUP, fmtMs, starStr, esc } from './ui.js';
 
@@ -136,6 +137,10 @@ export class LessonPlayer {
       this.notesAt.get(n.step).push(n);
     }
     this.lanes = [...new Set(this.compiled.notes.map(n => PAD[n.pad].lane))].sort((a, b) => a - b);
+    for (const n of this.compiled.notes) n.pos = n.step / L.sub;
+    assignHands(this.compiled.notes, L.den === 8 ? 2 : L.sub);
+    this.hw = this.hw || new Highway(this.r.hw);
+    this.hw.setPads(this.compiled.notes.map(n => n.pad));
     const rec = this.record();
     if (this.ctx.store.lessonOpts) this.opts = { ...this.opts, ...this.ctx.store.lessonOpts };
     const cat = CATEGORIES.find(c => c.id === L.cat);
@@ -199,6 +204,7 @@ export class LessonPlayer {
     this.repResults = [];
     this.extras = 0;
     this.errors = 0;
+    this.hitLog = [];
     this.displayRep = -1;
     this.evalRep = 0;
     this.notation.clearMarks();
@@ -245,8 +251,13 @@ export class LessonPlayer {
     if (this.opts.reps && rep >= this.opts.reps) return;
     const step = gs % steps;
     for (const n of this.notesAt.get(step) || []) {
-      this.expected.push({ t: g.t, step, pad: n.pad, group: PAD_GROUP[n.pad], rep, mark: n.mark, res: null, off: null, vel: 0, bpm: this.m.bpm });
+      this.expected.push({ t: g.t, step, pad: n.pad, group: PAD_GROUP[n.pad], rep, mark: n.mark, hand: n.hand, res: null, off: null, vel: 0, bpm: this.m.bpm });
     }
+  }
+
+  logHit(t, pad, grade) {
+    (this.hitLog ||= []).push({ t, pad, grade });
+    if (this.hitLog.length > 80) this.hitLog.splice(0, 20);
   }
 
   get windowMs() { return Math.min(120, Math.max(60, this.m.spacingMs * 0.55)); }
@@ -267,12 +278,14 @@ export class LessonPlayer {
     if (!best) {
       // o pedal do hi-hat a fechar (ex.: depois de um hi-hat aberto) não conta como nota a mais
       if (grp === 'hp') return;
+      this.logHit(t, hit.pad, null);
       if (this.gridLog.length) { this.extras++; this.fb.message('NOTA A MAIS', 'off', PAD[hit.pad].name); }
       return;
     }
     const off = t - best.t;
     const j = judge(off, this.ctx.store.difficulty);
     best.res = j.grade; best.off = off; best.vel = hit.velocity;
+    this.logHit(t, hit.pad, j.grade);
     if (best.rep === this.displayRep) this.notation.mark(best.step, best.pad, j.grade);
     this.fb.show(j, off);
   }
@@ -473,10 +486,7 @@ export class LessonPlayer {
   }
 
   // ------------------------------------------------------------ desenho
-  resizeHighway() {
-    const n = Math.max(1, this.lanes?.length || 1);
-    this.r.hw.style.height = Math.min(230, 34 * n + 20) + 'px';
-  }
+  resizeHighway() { this.hw?.fit(); }
 
   frame() {
     if (!this.active) return;
@@ -526,64 +536,26 @@ export class LessonPlayer {
   }
 
   drawHighway(now) {
-    const cv = this.r.hw, dpr = window.devicePixelRatio || 1;
-    const w = cv.clientWidth, h = cv.clientHeight;
-    if (!w || !h) return;
-    if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
-    const c = cv.getContext('2d');
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.clearRect(0, 0, w, h);
-    const lanes = this.lanes, nL = lanes.length, laneH = h / nL, labelW = 86;
-    const past = 700, future = 2600, span = past + future;
-    const hitX = labelW + (past / span) * (w - labelW);
-    const x = (t) => labelW + ((t - (now - past)) / span) * (w - labelW);
-    const laneIdx = (pad) => lanes.indexOf(PAD[pad].lane);
-
-    for (let i = 0; i < nL; i++) {
-      c.fillStyle = i % 2 ? 'rgba(255,255,255,.025)' : 'rgba(255,255,255,.05)';
-      c.fillRect(labelW, i * laneH, w - labelW, laneH);
-      c.fillStyle = '#8d94b5'; c.font = '13px -apple-system, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle';
-      c.fillText(LANES[lanes[i]], labelW - 10, i * laneH + laneH / 2);
-    }
+    if (!this.hw) return;
+    const notes = [], beats = [];
     const sp = this.m.spacingMs, L = this.lesson, steps = this.compiled.steps, spb = L.sig * L.sub;
     const pos = this.running && this.opts.mode === 'play' ? this.position(now) : null;
-
+    const past = this.hw.past, future = this.hw.future;
     if (pos != null) {
-      // linhas de tempo/compasso e notas futuras (previstas)
       const firstGs = Math.floor(pos - past / sp), lastGs = Math.ceil(pos + future / sp);
       for (let gs = firstGs; gs <= lastGs; gs++) {
         const t = now + (gs - pos) * sp;
-        if (gs % L.sub === 0) {
-          c.fillStyle = gs % spb === 0 ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.12)';
-          c.fillRect(x(t) - 0.5, 0, gs % spb === 0 ? 2 : 1, h);
-        }
+        if (gs % L.sub === 0) beats.push({ t, bar: gs % spb === 0 });
         if (gs < 0) continue;
         const rep = Math.floor(gs / steps);
         if (this.opts.reps && rep >= this.opts.reps) continue;
-        if (t < now - 120) continue;  // passadas desenhadas a partir de "expected"
-        const already = this.expected.some(e => e.rep === rep && e.step === gs % steps);
-        if (already) continue;
-        for (const n of this.notesAt.get(gs % steps) || []) this.noteRect(c, x(t), laneIdx(n.pad), laneH, PAD[n.pad].color, n.mark);
+        if (t < now - 120) continue;  // as passadas vêm de "expected"
+        if (this.expected.some(e => e.rep === rep && e.step === gs % steps)) continue;
+        for (const n of this.notesAt.get(gs % steps) || []) notes.push({ t, pad: n.pad, mark: n.mark, hand: n.hand });
       }
-      for (const e of this.expected) {
-        if (e.t < now - past - 100) continue;
-        const col = e.res === 'perfect' ? '#4ade80' : e.res === 'good' ? '#facc15' : e.res === 'off' ? '#f87171' : e.res === 'miss' ? '#555b7d' : PAD[e.pad].color;
-        this.noteRect(c, x(e.t), laneIdx(e.pad), laneH, col, e.mark);
-      }
+      for (const e of this.expected) if (e.t >= now - past - 100) notes.push(e);
     }
-    c.fillStyle = 'rgba(34,211,238,.9)';
-    c.fillRect(hitX - 1.5, 0, 3, h);
-  }
-
-  noteRect(c, x, lane, laneH, color, mark) {
-    if (lane < 0) return;
-    const hh = Math.min(26, laneH - 8) * (mark === 'ghost' ? 0.55 : 1);
-    const ww = mark === 'accent' ? 16 : 11;
-    const y = lane * laneH + (laneH - hh) / 2;
-    c.fillStyle = color;
-    c.beginPath();
-    if (c.roundRect) c.roundRect(x - ww / 2, y, ww, hh, 4); else c.rect(x - ww / 2, y, ww, hh);
-    c.fill();
-    if (mark === 'accent') { c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(x - ww / 2, y, ww, 3); }
+    this.hw.colorBy = this.ctx.store.colorBy || 'hand';
+    this.hw.draw(now, { notes, beats, hits: (this.hitLog || []).filter(h => h.t >= now - past - 50) });
   }
 }

@@ -1,7 +1,7 @@
 // Pauta de bateria sincronizada com o vídeo do YouTube: importação, alinhamento, pauta + pistas e avaliação nota a nota.
 import { parseMidi, Chart, align, addAnchor, videoOf, chartOf, chartGroup, cleanTitle } from './chart.js';
 import { Notation } from './notation.js';
-import { PAD, LANES } from './kit.js';
+import { Highway, assignHands } from './highway.js';
 import { judge } from './timing.js';
 import { esc } from './ui.js';
 
@@ -50,8 +50,18 @@ export class ChartPanel {
     if (s?.chart) {
       try { this.chart = new Chart(s.chart); } catch { this.chart = null; }
     }
+    if (this.chart) this.assignChartHands();
     this.computeTimes();
     this.render();
+  }
+
+  // mãos sugeridas (D/E) para cada nota da pauta
+  assignChartHands() {
+    const ppq = this.chart.ppq, near = (t, q) => Math.abs(t / q - Math.round(t / q)) * q <= ppq / 48;
+    const straight = [], trip = [];
+    for (const n of this.chart.notes) { n.pos = n.tick / ppq; (near(n.tick, ppq / 4) || !near(n.tick, ppq / 3) ? straight : trip).push(n); }
+    assignHands(straight, 4);
+    assignHands(trip, 3);
   }
 
   render() {
@@ -92,6 +102,7 @@ export class ChartPanel {
         <button class="btn sm danger" data-c="remove">Remover pauta</button>
       </div>
       <div class="sync-msg" data-r="cmsg"></div>
+      <canvas class="chart-map" data-r="cmap" title="Toca num compasso para saltar para lá; arrasta para repetir uma parte"></canvas>
       <div class="notation-card chart-nt"><div class="chart-bar sub" data-r="cbar"></div><div data-r="cnt"></div></div>
       <canvas class="highway chart-hw" data-r="chw"></canvas>`;
     this.r = {};
@@ -99,8 +110,10 @@ export class ChartPanel {
     this.notation = new Notation(this.r.cnt);
     this.r.cview.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; this.view = b.dataset.v; this.applyView(); });
     this.r.clisten.addEventListener('change', () => { this.listen = this.r.clisten.checked; this.listenI = null; });
-    const pads = ch.pads;
-    this.lanes = [...new Set(pads.map(p => PAD[p].lane))].sort((a, b) => a - b);
+    this.hw = new Highway(this.r.chw);
+    this.hw.setPads(ch.pads);
+    this.mapBase = null;
+    this.bindMap();
     this.applyView();
     this.status();
     this.pageKey = null;
@@ -112,7 +125,7 @@ export class ChartPanel {
     this.r.cview.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === this.view));
     this.host.querySelector('.chart-nt').classList.toggle('hidden', this.view === 'highway');
     this.r.chw.classList.toggle('hidden', this.view === 'notation');
-    this.r.chw.style.height = Math.min(200, 30 * this.lanes.length + 16) + 'px';
+    this.hw?.fit();
     this.pageKey = null;
   }
 
@@ -294,6 +307,7 @@ export class ChartPanel {
       if (d < bd) { bd = d; best = i; }
     }
     if (best < 0) {
+      this.logHit(vh, hit.pad, null);
       this.extras++;
       this.s.fb.message('NOTA A MAIS', 'off');
       return true;
@@ -301,6 +315,7 @@ export class ChartPanel {
     const offMs = (vh - vt[best]) / rate * 1000;
     const j = judge(offMs, this.ctx.store.difficulty);
     this.res.set(best, j.grade);
+    this.logHit(vh, hit.pad, j.grade);
     this.points += j.points; this.judged++; this.hitsOk++;
     this.s.stats.add({ offset: offMs, grade: j.grade, points: j.points, pad: hit.pad, velocity: hit.velocity, muted: false });
     this.s.fb.show(j, offMs);
@@ -308,6 +323,11 @@ export class ChartPanel {
     this.markNote(best, j.grade);
     this.updateScore();
     return true;
+  }
+
+  logHit(v, pad, grade) {
+    (this.hitLog ||= []).push({ v, pad, grade });
+    if (this.hitLog.length > 80) this.hitLog.splice(0, 20);
   }
 
   lowerBound(v) {
@@ -345,6 +365,7 @@ export class ChartPanel {
     const clock = this.s.clock;
     const v = clock.at(now);
     if (this.aligning) this.tickAlign(now);
+    this.drawMap(this.synced ? clock.at(now) : null);
     if (!this.synced) { this.drawHighway(now, null); return; }
     // saltos (seek, loop): recomeça a contagem dessa parte
     if (this.lastV != null && (v < this.lastV - 0.08 || v > this.lastV + 1.5)) {
@@ -410,59 +431,117 @@ export class ChartPanel {
   }
 
   drawHighway(now, v) {
-    const cv = this.r?.chw;
-    if (!cv || this.view === 'notation') return;
-    const dpr = window.devicePixelRatio || 1;
-    const w = cv.clientWidth, h = cv.clientHeight;
-    if (!w || !h) return;
-    if (cv.width !== w * dpr || cv.height !== h * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
-    const c = cv.getContext('2d');
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.clearRect(0, 0, w, h);
-    const lanes = this.lanes, nL = lanes.length, laneH = h / nL, labelW = 86;
-    const past = 0.6, future = 2.6, span = past + future;   // segundos reais
-    const hitX = labelW + (past / span) * (w - labelW);
-    for (let i = 0; i < nL; i++) {
-      c.fillStyle = i % 2 ? 'rgba(255,255,255,.025)' : 'rgba(255,255,255,.05)';
-      c.fillRect(labelW, i * laneH, w - labelW, laneH);
-      c.fillStyle = '#8d94b5'; c.font = '13px -apple-system, sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle';
-      c.fillText(LANES[lanes[i]], labelW - 10, i * laneH + laneH / 2);
-    }
+    if (!this.hw || this.view === 'notation') return;
+    const notes = [], beats = [], hits = [];
     if (v != null && this.vt) {
-      const rate = this.s.clock.rate || 1;
-      const x = (vn) => hitX + ((vn - v) / rate / span) * (w - labelW);
-      // linhas de compasso
+      const clock = this.s.clock, rate = clock.rate || 1;
+      const pastV = (this.hw.past / 1000 + 0.1) * rate, futV = (this.hw.future / 1000 + 0.1) * rate;
       const ch = this.chart, sy = this.song.chartSync, nudge = (this.song.chartNudge || 0) / 1000;
-      const c0 = chartOf(sy, v - past * rate - nudge), c1 = chartOf(sy, v + future * rate - nudge);
+      const c0 = chartOf(sy, v - pastV - nudge), c1 = chartOf(sy, v + futV - nudge);
       if (c0 != null) {
         const b0 = ch.barAt(ch.tickOf(Math.max(0, c0))), b1 = ch.barAt(ch.tickOf(Math.max(0, c1)));
         for (let b = b0; b <= b1 + 1 && b < ch.bars.length; b++) {
           const bar = ch.bars[b];
-          for (let k = 0; k < bar.num; k++) {
-            const vv = videoOf(sy, ch.secOf(bar.tick + k * ch.ppq * 4 / bar.den)) + nudge;
-            const xx = x(vv);
-            if (xx < labelW || xx > w) continue;
-            c.fillStyle = k === 0 ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.12)';
-            c.fillRect(xx - 0.5, 0, k === 0 ? 2 : 1, h);
-          }
+          for (let k = 0; k < bar.num; k++) beats.push({ t: clock.perfOf(videoOf(sy, ch.secOf(bar.tick + k * ch.ppq * 4 / bar.den)) + nudge), bar: k === 0 });
         }
       }
-      const notes = ch.notes;
-      for (let i = this.lowerBound(v - past * rate - 0.05); i < notes.length && this.vt[i] <= v + future * rate; i++) {
-        const n = notes[i], res = this.res.get(i);
-        const col = res === 'perfect' ? '#4ade80' : res === 'good' ? '#facc15' : res === 'off' ? '#f87171' : res === 'miss' ? '#555b7d' : PAD[n.pad].color;
-        const lane = lanes.indexOf(PAD[n.pad].lane);
-        if (lane < 0) continue;
-        const ghost = n.pad === 'snare' && n.vel <= 50, acc = n.vel >= 118;
-        const hh = Math.min(24, laneH - 6) * (ghost ? 0.55 : 1), ww = acc ? 15 : 11;
-        const xx = x(this.vt[i]), y = lane * laneH + (laneH - hh) / 2;
-        c.fillStyle = col;
-        c.beginPath();
-        if (c.roundRect) c.roundRect(xx - ww / 2, y, ww, hh, 4); else c.rect(xx - ww / 2, y, ww, hh);
-        c.fill();
+      for (let i = this.lowerBound(v - pastV); i < ch.notes.length && this.vt[i] <= v + futV; i++) {
+        const n = ch.notes[i];
+        notes.push({ t: clock.perfOf(this.vt[i]), pad: n.pad, hand: n.hand, res: this.res.get(i), mark: n.pad === 'snare' && n.vel <= 50 ? 'ghost' : n.vel >= 118 ? 'accent' : 'normal' });
       }
+      for (const h of this.hitLog || []) if (h.v >= v - pastV) hits.push({ t: clock.perfOf(h.v), pad: h.pad, grade: h.grade });
     }
-    c.fillStyle = 'rgba(34,211,238,.9)';
-    c.fillRect(hitX - 1.5, 0, 3, h);
+    this.hw.colorBy = this.ctx.store.colorBy || 'hand';
+    this.hw.draw(now, { notes, beats, hits });
+  }
+
+  // ------------------------------------------------------------ mapa da música (todos os compassos)
+  bindMap() {
+    const cv = this.r.cmap;
+    const barAtX = (e) => {
+      const r = cv.getBoundingClientRect();
+      return Math.max(0, Math.min(this.chart.bars.length - 1, Math.floor((e.clientX - r.left) / r.width * this.chart.bars.length)));
+    };
+    cv.addEventListener('pointerdown', (e) => {
+      if (!this.synced) return;
+      e.preventDefault();
+      cv.setPointerCapture?.(e.pointerId);
+      this.drag = { a: barAtX(e), b: barAtX(e) };
+    });
+    cv.addEventListener('pointermove', (e) => { if (this.drag) this.drag.b = barAtX(e); });
+    const end = () => {
+      const d = this.drag; this.drag = null;
+      if (!d || !this.synced || !this.s.player) return;
+      const ch = this.chart, sy = this.song.chartSync, nudge = (this.song.chartNudge || 0) / 1000, s = this.song;
+      const a = Math.min(d.a, d.b), b = Math.max(d.a, d.b);
+      const barStartV = (i) => videoOf(sy, ch.secOf(ch.bars[i].tick)) + nudge;
+      const beatV = (i) => videoOf(sy, ch.secOf(ch.bars[i].tick + ch.ppq * 4 / ch.bars[i].den)) + nudge - barStartV(i);
+      if (b > a) {
+        // loop dos compassos a..b, com um tempo de entrada
+        s.loopA = Math.max(0, barStartV(a) - beatV(a));
+        s.loopB = b + 1 < ch.bars.length ? barStartV(b + 1) : barStartV(b) + (barStartV(b) - barStartV(Math.max(0, b - 1)));
+        this.s.saveSongs();
+        this.s.renderLoop();
+        this.s.player.seekTo(s.loopA, true);
+      } else {
+        this.s.player.seekTo(Math.max(0, barStartV(a) - 2 * beatV(a)), true);
+      }
+    };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', () => { this.drag = null; });
+  }
+
+  drawMap(v) {
+    const cv = this.r?.cmap;
+    if (!cv) return;
+    const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+    const ch = this.chart, nb = ch.bars.length, bw = w / nb;
+    if (!this.mapBase || this.mapBase.w !== w) {
+      // desenho fixo: densidade de notas por compasso em 4 faixas (pratos, timbalões, tarola, bombo)
+      const off = document.createElement('canvas');
+      off.width = Math.round(w * dpr); off.height = Math.round(h * dpr);
+      const c = off.getContext('2d');
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.fillStyle = '#151829'; c.fillRect(0, 0, w, h);
+      const ROW = { crash: 0, ride: 0, hhClosed: 0, hhOpen: 0, hhPedal: 0, tom1: 1, tom2: 1, tom3: 1, snare: 2, rim: 2, kick: 3 };
+      const COL = ['#2dd4bf', '#a78bfa', '#f472b6', '#60a5fa'];
+      const rowH = (h - 8) / 4;
+      const counts = Array.from({ length: nb }, () => [0, 0, 0, 0]);
+      for (const n of ch.notes) counts[n.bar][ROW[n.pad] ?? 0]++;
+      const max = [1, 1, 1, 1];
+      for (const cnt of counts) for (let r = 0; r < 4; r++) max[r] = Math.max(max[r], cnt[r]);
+      for (let b = 0; b < nb; b++) {
+        for (let r = 0; r < 4; r++) {
+          if (!counts[b][r]) continue;
+          const f = 0.35 + 0.65 * counts[b][r] / max[r];
+          c.globalAlpha = f;
+          c.fillStyle = COL[r];
+          c.fillRect(b * bw + 0.5, 4 + r * rowH + rowH * 0.15, Math.max(1, bw - 1), rowH * 0.7);
+        }
+        c.globalAlpha = 1;
+        if (b % 4 === 0) { c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(b * bw, 0, 1, h); }
+      }
+      this.mapBase = { w, img: off };
+    }
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const c = cv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(this.mapBase.img, 0, 0);
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const sy = this.song.chartSync, nudge = (this.song.chartNudge || 0) / 1000;
+    const xOfV = (vv) => { const cc = chartOf(sy, vv - nudge); if (cc == null) return null; const t = ch.tickOf(Math.max(0, cc)); const b = Math.min(nb - 1, ch.barAt(t)); return (b + Math.min(1, (t - ch.bars[b].tick) / ch.bars[b].len)) * bw; };
+    // loop (A-B) ou seleção a arrastar
+    let la = null, lb = null;
+    if (this.drag) { la = Math.min(this.drag.a, this.drag.b) * bw; lb = (Math.max(this.drag.a, this.drag.b) + 1) * bw; }
+    else if (sy && this.song.loopA != null && this.song.loopB != null) { la = xOfV(this.song.loopA); lb = xOfV(this.song.loopB); }
+    if (la != null && lb != null) {
+      c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(la, 0, lb - la, h);
+      c.strokeStyle = '#facc15'; c.lineWidth = 2; c.strokeRect(la + 1, 1, lb - la - 2, h - 2);
+    }
+    if (v != null && sy) {
+      const x = xOfV(v);
+      if (x != null) { c.fillStyle = '#22d3ee'; c.fillRect(x - 1, 0, 2.5, h); }
+    }
   }
 }

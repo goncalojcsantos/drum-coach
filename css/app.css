@@ -416,3 +416,6 @@ textarea.backup { width: 100%; margin-top: 10px; background: #20253f; color: var
 .chart-hw { margin-top: 8px; border-radius: 10px; background: rgba(0,0,0,.18); }
 
 a.btn, label.btn { display: inline-block; text-decoration: none; }
+
+.chart-map { display: block; width: 100%; height: 54px; margin-top: 10px; border-radius: 10px; cursor: pointer; touch-action: none; }
+.highway { border-radius: 10px; }

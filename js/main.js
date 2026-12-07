@@ -11,7 +11,7 @@ import { LESSONS, LESSON, CATEGORIES, setCustom } from './lessons-data.js';
 import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 
-const VERSION = '2026.12.07b';
+const VERSION = '2026.12.07c';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const audio = new AudioEngine();
@@ -639,6 +639,7 @@ function initPrefs() {
     store.clickSound = e.target.value; audio.clickSound = store.clickSound;
     audio.ensure(); audio.click(audio.now + 0.02, 0);
   };
+  $('prefColor').onchange = (e) => { store.colorBy = e.target.value; };
   $('prefMonitor').onchange = (e) => store.monitorMidi = e.target.checked;
   // Apagar pede um segundo toque para confirmar
   $('delPlayer').onclick = () => {
@@ -663,6 +664,7 @@ function refreshPrefs() {
   $('prefName').value = store.name;
   $('prefGoal').value = store.goal;
   $('prefDiff').value = store.difficulty;
+  $('prefColor').value = store.colorBy || 'hand';
   $('prefVol').value = store.clickVolume;
   $('prefClick').value = store.clickSound;
   $('prefMonitor').checked = store.monitorMidi;
