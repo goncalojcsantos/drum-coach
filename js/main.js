@@ -11,7 +11,7 @@ import { LESSONS, LESSON, CATEGORIES, setCustom } from './lessons-data.js';
 import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 
-const VERSION = '2026.12.06c';
+const VERSION = '2026.12.07';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const audio = new AudioEngine();
@@ -150,7 +150,7 @@ function updateConn(status, names) {
     help.innerHTML = 'O Safari no iPad não suporta MIDI. Abre o endereço desta página na app gratuita <b>Web MIDI Browser</b>.<br><br>' + cableHelp;
   } else if (status === 'denied') {
     pill.textContent = '● MIDI bloqueado'; st.textContent = 'A permissão de MIDI foi recusada'; st.classList.add('bad');
-    help.innerHTML = 'Autoriza o acesso MIDI a esta página e toca em Ligar outra vez.';
+    help.innerHTML = '<b>No computador (Chrome/Edge):</b> toca no cadeado ao lado do endereço → <b>Definições do site</b> → <b>Dispositivos MIDI</b> → <b>Permitir</b>. Depois recarrega a página e toca em Ligar.<br><br><b>No iPad (Web MIDI Browser):</b> fecha a app por completo (desliza-a para cima no seletor de apps), volta a abri-la, toca em Ligar e aceita o pedido de acesso MIDI, se aparecer.';
   }
 }
 $('connectBtn').addEventListener('click', () => { audio.ensure(); input.connect(); });
