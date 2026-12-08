@@ -15,7 +15,11 @@ export class AudioEngine {
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC({ latencyHint: 'interactive' });
       this.master = this.ctx.createGain();
-      this.master.connect(this.ctx.destination);
+      // limitador: várias peças ao mesmo tempo (bombo + prato + tarola) não saturam o som
+      this.limiter = this.ctx.createDynamicsCompressor();
+      this.limiter.threshold.value = -10; this.limiter.knee.value = 6; this.limiter.ratio.value = 12;
+      this.limiter.attack.value = 0.002; this.limiter.release.value = 0.15;
+      this.master.connect(this.limiter).connect(this.ctx.destination);
       // 1 s of white noise, reused for snares/hats/cymbals
       const len = this.ctx.sampleRate;
       this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -51,7 +55,7 @@ export class AudioEngine {
 
   // performance.now() ms → relógio de áudio (inverso de audioToPerf)
   perfToAudio(p) {
-    if (this._offset == null) this.audioToPerf(this.ctx.currentTime);
+    this.audioToPerf(this.ctx.currentTime);   // atualiza a relação entre os dois relógios
     return (p - this._offset) / 1000;
   }
 
@@ -92,10 +96,10 @@ export class AudioEngine {
   }
 
   // Simple synthesized drum kit, for test mode without the real kit.
-  drum(pad, velocity = 100, time = 0) {
+  drum(pad, velocity = 100, time = 0, gain = 1) {
     const ctx = this.ensure();
     const t = Math.max(time, ctx.currentTime);
-    const v = (velocity / 127) ** 1.5 * 0.9;
+    const v = (Math.min(127, velocity || 100) / 127) ** 1.5 * 0.9 * gain;
     const out = ctx.createGain();
     out.connect(this.master);
     const tone = (f0, f1, dur, type = 'sine', amp = 1) => {

@@ -296,7 +296,7 @@ h2.mt { margin-top: 22px; }
 .row.center { justify-content: center; }
 
 /* ---------- Músicas ---------- */
-.songs-grid { display: grid; grid-template-columns: 300px 1fr; gap: 14px; align-items: start; }
+.songs-grid { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
 .song-list { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; margin-bottom: 12px; }
 .song-item { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; background: #20253f; cursor: pointer; border: 2px solid transparent; }
 .song-item.on { border-color: var(--accent); }
@@ -343,7 +343,8 @@ td.what { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 
 .song-top { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; align-items: stretch; }
 .song-top .player-card { display: flex; align-items: center; }
-.song-top .yt-wrap { max-height: none; }
+.song-top .yt-wrap { max-height: 40vh; margin: 0 auto; }
+.song-top .player-card { justify-content: center; }
 .song-fb-card .judge-word { font-size: 30px; }
 .song-fb-card .stat-v { font-size: 20px; }
 .song-fb-card .tip { font-size: 13px; }
@@ -467,3 +468,16 @@ a.btn, label.btn { display: inline-block; text-decoration: none; }
 .ready-lv button { flex: 1; padding: 6px 4px; min-width: 0; }
 .ready-h { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 8px 2px 2px; }
 .ready-h span { color: var(--accent2); letter-spacing: 1px; margin-left: 4px; }
+
+/* Músicas: primeiro escolher (biblioteca a toda a largura), depois tocar (só o leitor) */
+.songs-grid.browse .song-main { display: none; }
+.songs-grid:not(.browse) .song-lib { display: none; }
+.songs-grid.browse .song-lib { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; align-items: start; }
+.songs-grid.browse .ready-box { margin: 0; padding: 0; border: none; }
+.songs-grid.browse .ready-list { max-height: calc(100vh - 230px); }
+.songs-grid.browse .song-list { max-height: calc(100vh - 380px); }
+@media (max-width: 900px) { .songs-grid.browse .song-lib { grid-template-columns: 1fr; } }
+.song-bar { display: flex; align-items: center; gap: 12px; }
+.song-bar-title { font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn:disabled { opacity: .4; cursor: default; }
+.song-controls.has-chart .sc-sync, .song-controls.has-chart .sync-msg { display: none; }

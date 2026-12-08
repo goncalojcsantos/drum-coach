@@ -210,6 +210,7 @@ export class ChartPanel {
     this.s.saveSongs();
     this.s.renderLibrary?.();
     this.load();
+    this.s.renderSync?.();
     this.startAlign();
   }
 
@@ -462,7 +463,8 @@ export class ChartPanel {
           const vn = this.vt[this.listenI];
           const perf = clock.perfOf(vn);
           if (perf > now + 150) break;
-          if (perf >= now - 10) { const n = notes[this.listenI]; audio.drum(n.pad, n.vel, audio.perfToAudio(perf)); }
+          // notas já passadas (ex.: depois de uma pausa do browser) são saltadas, para não soarem todas juntas
+          if (perf >= now - 10) { const n = notes[this.listenI]; audio.drum(n.pad, n.vel, audio.perfToAudio(perf), 0.75); }
           this.listenI++;
         }
       }

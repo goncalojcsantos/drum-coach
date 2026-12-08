@@ -77,13 +77,14 @@ export class Songs {
 
   buildDom() {
     this.host.innerHTML = `
-      <div class="songs-grid">
+      <div class="songs-grid browse" data-r="grid0">
         <div class="card song-lib">
           <div class="ready-box">
             <h2>Músicas prontas a tocar</h2>
             <div class="sub small">Já vêm com a pauta e sincronizadas com o vídeo (versão sem bateria). Toca em <b>+</b> para juntar à tua lista.</div>
             <div class="ready-list" data-r="ready"></div>
           </div>
+          <div class="my-songs">
           <h2>As tuas músicas</h2>
           <div class="song-list" data-r="list"></div>
           <div class="add-song">
@@ -99,7 +100,9 @@ export class Songs {
               <b>Dica:</b> procura "<i>nome da música</i> drumless". São versões sem bateria, para seres tu o baterista.
             </div></details>
         </div>
+        </div>
         <div class="song-main">
+          <div class="song-bar"><button class="btn sm" data-a="toLib">← Músicas</button><span class="song-bar-title" data-r="barTitle"></span></div>
           <div class="song-top">
             <div class="card player-card">
               <div class="yt-wrap"><div id="ytHost"></div><div class="yt-empty" data-r="empty">Escolhe ou adiciona uma música</div></div>
@@ -110,9 +113,10 @@ export class Songs {
               <div class="tip" data-r="tip">Carrega em ▶ e toca com a música. Cada nota é comparada com o tempo da música.</div>
             </div>
           </div>
-          <div class="card chart-card hidden" data-r="chartCard"></div>
           <div class="card song-controls hidden" data-r="controls">
             <div class="row sc-transport">
+              <button class="btn" data-a="toStart" title="Voltar ao início">⏮ Início</button>
+              <button class="btn" data-a="toA" title="Voltar ao ponto A (sem ligar o loop)">↩ A</button>
               <button class="btn" data-a="back5">−5 s</button>
               <button class="btn primary xl" data-a="play">▶</button>
               <button class="btn" data-a="fwd5">+5 s</button>
@@ -140,6 +144,7 @@ export class Songs {
             </div>
             <div class="sync-msg" data-r="syncMsg"></div>
           </div>
+          <div class="card chart-card hidden" data-r="chartCard"></div>
         </div>
       </div>`;
     this.r = {};
@@ -192,7 +197,7 @@ export class Songs {
           <div class="sub">${s.chart ? 'com pauta' + (s.chartSync ? '' : ' (por sincronizar)') : s.bpm ? Math.round(s.bpm) + ' BPM' : 'por sincronizar'}${st ? ` · melhor ${st.best}%` : ''}</div></div>
         <button class="si-del" data-del="${s.id}" title="Remover">×</button>
       </div>`;
-    }).join('') : '<div class="hint">Ainda não tens músicas. Junta uma das músicas prontas acima, ou adiciona um link do YouTube em baixo.</div>';
+    }).join('') : '<div class="hint">Ainda não tens músicas. Junta uma das músicas prontas, ou adiciona um link do YouTube em baixo.</div>';
     this.renderReady();
   }
 
@@ -275,6 +280,7 @@ export class Songs {
     this.finalize();
     this.song = s;
     this.syncing = false;
+    this.showPlayer();
     this.renderLibrary();
     this.r.empty.classList.add('hidden');
     this.r.controls.classList.remove('hidden');
@@ -327,7 +333,7 @@ export class Songs {
     if (st === 1) {
       // título real do vídeo
       const d = this.player.getVideoData?.();
-      if (d?.title && this.song && this.song.title === 'Música nova') { this.song.title = d.title; this.saveSongs(); this.renderLibrary(); if (!this.song.chart) this.chartPanel.render(); }
+      if (d?.title && this.song && this.song.title === 'Música nova') { this.song.title = d.title; this.r.barTitle.textContent = d.title; this.saveSongs(); this.renderLibrary(); if (!this.song.chart) this.chartPanel.render(); }
       if (!this.stats.count) { this.fb.clear(); this.sessionStart = performance.now(); }
       this.ctx.audio.ensure();
     }
@@ -363,6 +369,7 @@ export class Songs {
 
   renderSync() {
     const s = this.song; if (!s) return;
+    this.r.controls.classList.toggle('has-chart', !!s.chart);
     if (this.syncing) return;
     if (this.chartPanel?.synced) { this.r.syncMsg.innerHTML = 'Esta música tem <b>pauta sincronizada</b>: cada nota é avaliada pela pauta. A sincronização por tempos (em cima) só é usada em músicas sem pauta.'; return; }
     this.r.syncMsg.innerHTML = this.synced
@@ -376,16 +383,37 @@ export class Songs {
     this.r.loopInfo.textContent = a != null && b != null ? `A ${fmtDur(a)} → B ${fmtDur(b)} (a repetir)` : a != null ? `A ${fmtDur(a)}: agora marca o fim (B)` : 'Marca o início (A) e o fim (B) da parte que queres repetir.';
     this.host.querySelector('[data-a="loopA"]').classList.toggle('on', a != null);
     this.host.querySelector('[data-a="loopB"]').classList.toggle('on', b != null);
+    const ta = this.host.querySelector('[data-a="toA"]');
+    ta.disabled = a == null;
+    ta.title = a != null ? `Voltar a ${fmtDur(a)} (ponto A), sem ligar o loop` : 'Marca primeiro o ponto A no loop';
+  }
+
+  // escolher a música (biblioteca a toda a largura) ↔ tocar (só o leitor, a toda a largura)
+  showLibrary() {
+    if (this.player?.getPlayerState?.() === 1) this.player.pauseVideo();
+    this.finalize();
+    this.r.grid0.classList.add('browse');
+    this.renderLibrary();
+    window.scrollTo(0, 0);
+  }
+
+  showPlayer() {
+    this.r.grid0.classList.remove('browse');
+    this.r.barTitle.textContent = this.song?.title || '';
+    window.scrollTo(0, 0);
   }
 
   action(a) {
     const p = this.player, s = this.song;
     if (a === 'add') return this.add();
+    if (a === 'toLib') return this.showLibrary();
     if (!p || !s || !p.getCurrentTime) return;
     const now = performance.now();
     const v = this.clock.at(now);
     if (a === 'play') { if (p.getPlayerState() === 1) p.pauseVideo(); else { this.ctx.audio.ensure(); p.playVideo(); } }
     if (a === 'back5') p.seekTo(Math.max(0, v - 5), true);
+    if (a === 'toStart') { p.seekTo(0, true); this.lastClickK = null; }
+    if (a === 'toA' && s.loopA != null) { p.seekTo(s.loopA, true); this.lastClickK = null; }
     if (a === 'fwd5') p.seekTo(v + 5, true);
     if (a === 'loopA') { s.loopA = Math.max(0, v - 0.05); if (s.loopB != null && s.loopB <= s.loopA) s.loopB = null; this.saveSongs(); this.renderLoop(); }
     if (a === 'loopB') { if (s.loopA != null && v > s.loopA + 0.5) { s.loopB = v; this.saveSongs(); this.renderLoop(); } }
