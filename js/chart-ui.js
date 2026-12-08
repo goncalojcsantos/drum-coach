@@ -69,7 +69,8 @@ export class ChartPanel {
     const s = this.song;
     if (!s) { this.host.classList.add('hidden'); return; }
     this.host.classList.remove('hidden');
-        if (!this.chart) {
+    this.host.classList.toggle('with-chart', !!this.chart);   // o Modo TV só reorganiza quando há pauta
+    if (!this.chart) {
       const name = cleanTitle(s.title === 'Música nova' ? '' : s.title);
       this.host.innerHTML = `
         <div class="chart-head"><h2>Pauta de bateria</h2> <button class="btn sm ghost" data-guide="cloneHero">❓ Como fazer?</button></div>

@@ -489,13 +489,13 @@ a.btn, label.btn { display: inline-block; text-decoration: none; }
 body.tv .topbar { display: none; }
 body.tv #view-songs { padding: 8px 12px; overflow: hidden; }
 body.tv .song-main { height: calc(100vh - 16px - env(safe-area-inset-top)); display: grid; gap: 8px;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: auto auto minmax(0, 1fr); }
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: auto auto auto auto auto minmax(0, 1fr); }
 body.tv .song-bar { grid-column: 1 / -1; grid-row: 1; }
 body.tv .song-bar-title { font-size: 22px; }
 body.tv .song-top { display: contents; }
-body.tv .song-top .player-card { grid-column: 1; grid-row: 2; padding: 6px; }
+body.tv .song-top .player-card { grid-column: 1; grid-row: 2 / 4; align-self: start; padding: 6px; }
 body.tv .song-top .yt-wrap { height: 30vh; width: auto; max-height: none; aspect-ratio: 16 / 9; }
-body.tv .song-fb-card { grid-column: 2; grid-row: 2; padding: 8px 12px; gap: 6px; justify-content: center; }
+body.tv .song-fb-card { grid-column: 2; grid-row: 2 / 4; padding: 8px 12px; gap: 6px; justify-content: center; }
 body.tv .song-fb-card .beat-dots { margin: 2px 0; }
 body.tv .song-fb-card .judge-word { font-size: 40px; }
 body.tv .song-fb-card .stat-v { font-size: 22px; }
@@ -503,9 +503,15 @@ body.tv .song-controls { grid-column: 3; grid-row: 2; padding: 8px 10px; display
 body.tv .song-controls .row { margin-top: 0; flex-wrap: wrap; gap: 6px; }
 body.tv .song-controls .btn { padding: 9px 12px; font-size: 15px; }
 body.tv .song-controls .btn.xl { padding: 9px 20px; }
-body.tv .chart-card:not(.hidden) { grid-column: 1 / -1; grid-row: 3; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px; }
-body.tv .chart-card .chart-hw { flex: 1; min-height: 110px; height: auto; }
-body.tv .chart-card .chart-map { height: 36px; margin-top: 6px; flex: none; }
+/* sem pauta: o cartão de procura ocupa a parte de baixo; com pauta, os filhos entram na grelha:
+   a linha Versão/Pauta/Ouvir vai para a coluna dos comandos e a pauta + pistas ficam com toda a largura */
+body.tv .chart-card:not(.hidden):not(.with-chart) { grid-column: 1 / -1; grid-row: 4 / 7; min-height: 0; overflow-y: auto; }
+body.tv .chart-card.with-chart:not(.hidden) { display: contents; }
+body.tv .chart-card.with-chart .chart-head { grid-column: 3; grid-row: 3; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
+body.tv .chart-card.with-chart .chart-tools { margin-left: 0; flex-wrap: wrap; gap: 6px; }
+body.tv .chart-card.with-chart .chart-map { grid-column: 1 / -1; grid-row: 4; height: 36px; margin-top: 0; }
+body.tv .chart-card.with-chart .chart-nt { grid-column: 1 / -1; grid-row: 5; margin-top: 0; }
+body.tv .chart-card.with-chart .chart-hw { grid-column: 1 / -1; grid-row: 6; margin-top: 0; height: 100% !important; min-height: 110px; align-self: stretch; }
 body.tv .song-controls .sc-sync, body.tv .song-controls .sync-msg, body.tv [data-r="loopInfo"],
 body.tv .chart-sync, body.tv .chart-card [data-r="cmsg"], body.tv .chart-head h2, body.tv .chart-head > .sub,
 body.tv .chart-head [data-guide], body.tv .song-fb-card .tip { display: none; }
