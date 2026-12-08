@@ -53,9 +53,12 @@ for s in songs:
     subprocess.run(['node', NODE_DUMP, sng, nj], check=True, capture_output=True)
     notes = json.load(open(nj, encoding='utf-8'))
     chart_len = int(meta.get('song_length', '0')) / 1000
-    cands = yt_search(s['q'] + ' drumless')
+    cands = []
+    for suf in s.get('sufs', [' drumless']):
+        for c in yt_search(s['q'] + suf):
+            if c['id'] not in [x['id'] for x in cands]: cands.append(c)
     cands = [c for c in cands if 'drumless' in c['title'].lower() or 'no drums' in c['title'].lower()]
-    cands = [c for c in cands if abs(c['dur'] - chart_len) < 25][:4]
+    cands = [c for c in cands if abs(c['dur'] - chart_len) < 25][:s.get('max', 4)]
     print(key, 'chart', round(chart_len), 'cands', [(c['id'], c['dur']) for c in cands])
     best = None
     for c in cands:

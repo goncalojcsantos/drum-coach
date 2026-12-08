@@ -67,9 +67,18 @@ Juntar as músicas de que **ele** gosta: a motivação conta mais do que a ordem
 
 ## Músicas prontas (já sincronizadas)
 
-Em **Músicas → Músicas prontas a tocar** há 11 músicas com vídeo *drumless* e pauta já sincronizados: basta tocar em **+**.
-We Will Rock You, Seven Nation Army, Eye of the Tiger, Another One Bites the Dust, Livin' on a Prayer, Uptown Funk,
-Smells Like Teen Spirit, Wonderwall, Basket Case, Mr. Brightside e Enter Sandman.
+Em **Músicas → Músicas prontas a tocar** há 38 músicas com vídeo *drumless* e pauta já sincronizados, organizadas por nível
+(filtro 1–5): basta tocar em **+**.
+
+- **Nível 1:** We Will Rock You, Seven Nation Army, Eye of the Tiger, Under the Bridge, Boulevard of Broken Dreams, Viva la Vida,
+  Do I Wanna Know?, Creep, I Love Rock 'n' Roll, Just Like Heaven, Say It Ain't So
+- **Nível 2:** Another One Bites the Dust, Livin' on a Prayer, Uptown Funk, Every Breath You Take, It's My Life,
+  You Give Love a Bad Name, Wake Me Up When September Ends, Clocks, Losing My Religion, Go Your Own Way, Fortunate Son,
+  Float On, Buddy Holly, Last Nite
+- **Nível 3:** Song 2, All the Small Things, Don't Stop Believin', Sex on Fire, Should I Stay or Should I Go, Twist and Shout,
+  Don't Look Back in Anger, This Love
+- **Nível 4:** Smells Like Teen Spirit, Wonderwall, Basket Case, Mr. Brightside
+- **Nível 5:** Enter Sandman
 
 ## Como juntar uma música à app (resumo)
 

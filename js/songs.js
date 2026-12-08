@@ -149,6 +149,8 @@ export class Songs {
     this.host.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a) this.action(a, e);
+      const lvb = e.target.closest('[data-readylv]');
+      if (lvb) { this.readyLevel = +lvb.dataset.readylv; return this.renderReady(); }
       const rd = e.target.closest('[data-ready]');
       if (rd) return this.addReady(rd.dataset.ready, rd);
       const s = e.target.closest('[data-song]');
@@ -197,12 +199,21 @@ export class Songs {
   renderReady() {
     if (!this.r.ready) return;
     const have = new Set(this.songs.map(s => s.ready).filter(Boolean));
-    this.r.ready.innerHTML = READY.map(R => `
+    const lv = this.readyLevel || 0;
+    const levels = [...new Set(READY.map(R => R.level))].sort();
+    const list = READY.filter(R => !lv || R.level === lv).sort((x, y) => x.level - y.level || x.artist.localeCompare(y.artist));
+    let last = null;
+    this.r.ready.innerHTML = `<div class="ready-lvrow"><span class="sub">Nível</span><div class="seg ready-lv">${[0, ...levels].map(l => `<button data-readylv="${l}" class="${l === lv ? 'on' : ''}">${l || 'Todas'}</button>`).join('')}</div></div>` +
+      list.map(R => {
+        const head = R.level !== last ? `<div class="ready-h">Nível ${R.level} <span>${'●'.repeat(R.level)}${'○'.repeat(5 - R.level)}</span></div>` : '';
+        last = R.level;
+        return head + `
       <div class="ready-item${have.has(R.key) ? ' have' : ''}" data-ready="${R.key}">
         <img src="https://i.ytimg.com/vi/${R.videoId}/default.jpg" alt="" loading="lazy">
-        <div class="si-text"><div class="si-title">${esc(R.title)}</div><div class="sub">${esc(R.artist)} · ${'●'.repeat(R.level)}${'○'.repeat(5 - R.level)}</div></div>
+        <div class="si-text"><div class="si-title">${esc(R.title)}</div><div class="sub">${esc(R.artist)}</div></div>
         <span class="ready-add">${have.has(R.key) ? '✓' : '+'}</span>
-      </div>`).join('');
+      </div>`;
+      }).join('');
   }
 
   async addReady(key, el) {

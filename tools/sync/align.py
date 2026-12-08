@@ -128,7 +128,7 @@ def main():
         seg = ref[s:s + W]
         if seg.std() < 0.2:
             continue
-        lo, hi = int(g) - int(FPS * 0.6), int(g) + int(FPS * 0.6)
+        SW = float(os.environ.get("ALIGN_WIN", "2.0")); lo, hi = int(g) - int(FPS * SW), int(g) + int(FPS * SW)
         a0 = max(0, s + lo)
         sub = ye[a0:s + W + hi]
         if len(sub) < W:

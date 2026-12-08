@@ -15,3 +15,11 @@ Nota: `dump.mjs` importa `../../js/chart.js`; o Node precisa de tratar os .js co
 
 Se o residual for alto (> 3 ms) com todos os vídeos, a gravação varia de andamento: usa vários pontos
 (as janelas do align.py), como no Enter Sandman.
+
+Notas aprendidas:
+- Muitos vídeos "drumless" estão ligeiramente acelerados/abrandados (0,3–0,8 %) para fugir à deteção de direitos:
+  aparecem com `slope` grande e resíduo alto. Prefere vídeos com `slope` ≈ 0 e resíduo < 2 ms.
+- Vídeos bloqueados em Portugal ("claimed content") falham no download — não servem (também não tocariam no iPad).
+- Em músicas com partes esparsas, algumas janelas podem cair uma semicolcheia ao lado; usa a mediana das janelas
+  (`ALIGN_WIN=0.3` limita a procura local).
+- Confirma o número de notas da pauta: pautas da comunidade podem ser pobres (ex.: Radioactive, ~250 notas).
