@@ -103,7 +103,7 @@ export class Songs {
         </div>
         </div>
         <div class="song-main">
-          <div class="song-bar"><button class="btn sm" data-a="toLib">← Músicas</button><span class="song-bar-title" data-r="barTitle"></span></div>
+          <div class="song-bar"><button class="btn sm" data-a="toLib">← Músicas</button><span class="song-bar-title" data-r="barTitle"></span><button class="btn sm tv-btn" data-a="tv" title="Ecrã para a televisão (iPad ligado por HDMI): vídeo e pauta em grande, comandos em baixo">📺 Modo TV</button></div>
           <div class="song-top">
             <div class="card player-card">
               <div class="yt-wrap"><div id="ytHost"></div><div class="yt-empty" data-r="empty">Escolhe ou adiciona uma música</div></div>
@@ -183,8 +183,26 @@ export class Songs {
     this.r.click.addEventListener('change', () => { this.verifyClick = this.r.click.checked; this.lastClickK = null; });
   }
 
-  show() { this.visible = true; this.renderLibrary(); }
-  hide() { this.visible = false; if (this.player?.getPlayerState?.() === 1) this.player.pauseVideo(); }
+  show() { this.visible = true; this.renderLibrary(); this.applyTv(); }
+  hide() { this.visible = false; if (this.player?.getPlayerState?.() === 1) this.player.pauseVideo(); this.applyTv(); }
+
+  // Modo TV: só vale no leitor (não na biblioteca) e enquanto o separador Músicas está aberto
+  get tvPref() { try { return localStorage.getItem('drumcoach.tv') === '1'; } catch { return false; } }
+  setTv(on) {
+    try { localStorage.setItem('drumcoach.tv', on ? '1' : '0'); } catch { /* sem armazenamento */ }
+    this.applyTv();
+  }
+  applyTv() {
+    const on = this.tvPref && this.visible && !this.r.grid0.classList.contains('browse');
+    if (document.body.classList.contains('tv') === on) return;
+    document.body.classList.toggle('tv', on);
+    const b = this.host.querySelector('[data-a="tv"]');
+    b.textContent = on ? '✕ Sair do modo TV' : '📺 Modo TV';
+    b.classList.toggle('on', on);
+    window.scrollTo(0, 0);
+    // a pauta volta a paginar com o novo tamanho
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  }
 
   // ------------------------------------------------------------ biblioteca
   renderLibrary() {
@@ -395,6 +413,7 @@ export class Songs {
     if (this.player?.getPlayerState?.() === 1) this.player.pauseVideo();
     this.finalize();
     this.r.grid0.classList.add('browse');
+    this.applyTv();
     this.renderLibrary();
     window.scrollTo(0, 0);
   }
@@ -403,12 +422,14 @@ export class Songs {
     this.r.grid0.classList.remove('browse');
     this.r.barTitle.textContent = this.song?.title || '';
     window.scrollTo(0, 0);
+    this.applyTv();
   }
 
   action(a) {
     const p = this.player, s = this.song;
     if (a === 'add') return this.add();
     if (a === 'toLib') return this.showLibrary();
+    if (a === 'tv') return this.setTv(!document.body.classList.contains('tv'));
     if (!p || !s || !p.getCurrentTime) return;
     const now = performance.now();
     const v = this.clock.at(now);

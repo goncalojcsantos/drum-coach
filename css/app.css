@@ -482,3 +482,25 @@ a.btn, label.btn { display: inline-block; text-decoration: none; }
 .btn:disabled { opacity: .4; cursor: default; }
 .song-controls.has-chart .sc-sync, .song-controls.has-chart .sync-msg { display: none; }
 .lvl-pick { display: flex; align-items: center; gap: 6px; }
+
+/* Modo TV (iPad ligado à televisão por HDMI): sem menu, vídeo + pauta em grande, comandos numa faixa em baixo */
+.tv-btn { margin-left: auto; flex: none; }
+.tv-btn.on { background: var(--accent); color: #fff; }
+body.tv .topbar { display: none; }
+body.tv #view-songs { padding: 8px 12px; overflow: hidden; }
+body.tv .song-main { height: calc(100vh - 16px - env(safe-area-inset-top)); gap: 8px; }
+body.tv .song-bar { order: 0; }
+body.tv .song-bar-title { font-size: 22px; }
+body.tv .song-top { order: 1; flex: none; grid-template-columns: 1.7fr 1fr; gap: 8px; }
+body.tv .song-top .yt-wrap { max-height: 32vh; }
+body.tv .song-top .card { padding: 8px 12px; }
+body.tv .song-fb-card .judge-word { font-size: 46px; }
+body.tv .song-fb-card .stat-v { font-size: 26px; }
+body.tv .chart-card:not(.hidden) { order: 2; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px; }
+body.tv .chart-card .chart-hw { flex: 1; min-height: 110px; height: auto; }
+body.tv .chart-card .chart-map { height: 40px; margin-top: 6px; flex: none; }
+body.tv .song-controls { order: 3; flex: none; padding: 8px 12px; }
+body.tv .song-controls .row { margin-top: 6px; }
+body.tv .song-controls .sc-sync, body.tv .song-controls .sync-msg, body.tv [data-r="loopInfo"],
+body.tv .chart-sync, body.tv .chart-card [data-r="cmsg"], body.tv .chart-head h2, body.tv .chart-head > .sub,
+body.tv .chart-head [data-guide], body.tv .song-fb-card .tip { display: none; }
