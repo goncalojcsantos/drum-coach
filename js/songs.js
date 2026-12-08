@@ -5,6 +5,7 @@ import { FeedbackPanel, fmtMs, fmtDur, esc, diffSegHtml } from './ui.js';
 import { ChartPanel } from './chart-ui.js';
 import { READY } from './ready-songs.js';
 import { importEncore } from './encore.js';
+import { pickLevel, LEVEL_NAME } from './chart.js';
 
 const RATES = [0.5, 0.75, 0.9, 1];
 
@@ -81,7 +82,7 @@ export class Songs {
         <div class="card song-lib">
           <div class="ready-box">
             <h2>Músicas prontas a tocar</h2>
-            <div class="sub small">Já vêm com a pauta e sincronizadas com o vídeo (versão sem bateria). Toca em <b>+</b> para juntar à tua lista.</div>
+            <div class="sub small">Já vêm com a pauta e sincronizadas com o vídeo (versão sem bateria). Toca em <b>+</b> para juntar à tua lista. Cada música tem 4 versões da pauta: começa pela <b>Simples</b> e sobe quando estiveres à vontade.</div>
             <div class="ready-list" data-r="ready"></div>
           </div>
           <div class="my-songs">
@@ -236,7 +237,8 @@ export class Songs {
         s = { id: 's' + Date.now().toString(36), videoId: R.videoId, title: `${R.artist} - ${R.title}`, bpm: null, offset: null, beats: 4, grid: 2, nudge: 0, loopA: null, loopB: null, rate: 1, added: new Date().toISOString(), ready: key };
         list.unshift(s);
       }
-      s.chart = data;
+      s.chartLevel = s.chartLevel || 'easy';
+      s.chart = pickLevel(data, s.chartLevel);
       s.chartName = `${R.artist} - ${R.title} (Clone Hero · ${R.charter})`;
       s.chartSync = JSON.parse(JSON.stringify(R.sync));
       s.chartNudge = 0;
@@ -518,7 +520,7 @@ export class Songs {
     if (s && (s.n >= 16 || cs) && this.song) {
       const songBpm = this.song.bpm || (this.chartPanel.chart ? this.chartPanel.chart.bpm / (this.song.chartSync?.scale || 1) : 0);
       const rec = {
-        type: 'song', title: this.song.title, songId: this.song.id, date: new Date().toISOString(),
+        type: 'song', title: this.song.title + (this.chartPanel.chart?.level ? ` (${LEVEL_NAME[this.chartPanel.chart.level]})` : ''), songId: this.song.id, date: new Date().toISOString(),
         dur: Math.round((performance.now() - (this.sessionStart || performance.now())) / 1000),
         bpmStart: Math.round(songBpm * (this.song.rate || 1)), bpmEnd: Math.round(songBpm * (this.song.rate || 1)),
         beats: this.song.beats, sub: this.song.grid, n: s.n, accuracy: Math.round(s.accuracy), mean: Math.round(s.mean), sd: Math.round(s.sd),

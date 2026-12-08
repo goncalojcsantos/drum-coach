@@ -71,8 +71,10 @@ export function parseMidi(buf) {
   if (rb >= 0) {
     const evs = raw.filter(n => n.track === rb);
     const dyn = (texts[rb] || []).some(x => /ENABLE_CHART_DYNAMICS/i.test(x));
-    const notes = rbDrumNotes(evs, dyn);
-    return finish({ ppq, tempos, sigs, notes, title, format: 'Clone Hero / Rock Band' });
+    const levels = {};
+    for (const [lv, base] of Object.entries(RB_BASE)) { const n = rbDrumNotes(evs, dyn, base); if (n.length) levels[lv] = n; }
+    const notes = levels.expert || levels.hard || levels.medium || levels.easy || [];
+    return finish({ ppq, tempos, sigs, notes, levels, title, format: 'Clone Hero / Rock Band' });
   }
   // pista de bateria: canal 10; senão, pista com nome de bateria
   let drums = raw.filter(n => n.ch === 9 && !n.off);
@@ -97,7 +99,53 @@ function finish(d) {
   }
   if (!notes.length) throw new Error('Não encontrei bateria neste ficheiro. Confirma que tem a parte da bateria.');
   notes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  return { ppq: d.ppq, tempos: dedupe(d.tempos.slice().sort((a, b) => a[0] - b[0])), sigs: dedupe(d.sigs.slice().sort((a, b) => a[0] - b[0])), notes, title: d.title || '', format: d.format };
+  const out = { ppq: d.ppq, tempos: dedupe(d.tempos.slice().sort((a, b) => a[0] - b[0])), sigs: dedupe(d.sigs.slice().sort((a, b) => a[0] - b[0])), notes, title: d.title || '', format: d.format };
+  if (d.levels && Object.keys(d.levels).length > 1) {
+    out.levels = {};
+    for (const [lv, ns] of Object.entries(d.levels)) out.levels[lv] = cleanNotes(ns);
+  }
+  return out;
+}
+
+function cleanNotes(list) {
+  const seen = new Set(), notes = [];
+  for (const n of list) {
+    if (n[1] < 0) continue;
+    const k = n[0] + ':' + n[1];
+    if (seen.has(k)) continue;
+    seen.add(k); notes.push(n);
+  }
+  return notes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+}
+
+// Fica só com uma versão da pauta (para guardar menos no iPad); lembra quais existem
+export function pickLevel(data, level) {
+  const lv = data.levels?.[level] ? level : (data.levels ? LEVELS.filter(l => data.levels[l]).at(-1) : null);
+  const out = { ...data };
+  if (data.levels) {
+    out.avail = LEVELS.filter(l => data.levels[l]);
+    out.notes = data.levels[lv];
+    out.lastTick = Math.max(...Object.values(data.levels).map(ns => ns.length ? ns[ns.length - 1][0] : 0));
+    out.level = lv;
+    delete out.levels;
+  } else { out.auto = true; out.level = level; }   // só uma versão: as simples são geradas (simplifyNotes)
+  return out;
+}
+
+// Versões simplificadas automáticas (para pautas com uma só versão, ex.: MuseScore):
+// Simples = pratos/timbalões nos tempos, bombo/tarola em colcheias; Média = colcheias; Avançada = semicolcheias.
+// Tiram-se sempre as notas fantasma e o pedal de hi-hat.
+export function simplifyNotes(notes, ppq, level) {
+  if (!level || level === 'expert') return notes;
+  const on = (tick, grid) => { const x = tick / ppq * grid; return Math.abs(x - Math.round(x)) < 0.03; };
+  const CYM = new Set(['hhClosed', 'hhOpen', 'ride', 'crash', 'tom1', 'tom2', 'tom3']);
+  return notes.filter(([tick, p, vel]) => {
+    const pad = CHART_PADS[p];
+    if (pad === 'hhPedal' || (vel != null && vel <= 50)) return false;
+    if (level === 'easy') return CYM.has(pad) ? on(tick, 1) : on(tick, 2);
+    if (level === 'medium') return on(tick, 2);
+    return on(tick, 4) || on(tick, 3);
+  });
 }
 
 const pi = (pad) => CHART_PADS.indexOf(pad);
@@ -113,8 +161,14 @@ function laneToPad(lane, mode, tom) {
   return ['', '', 'hhClosed', 'tom2', 'crash'][lane];
 }
 
-// .mid estilo Rock Band: notas Expert 96–101 (95 = bombo duplo), marcadores de timbalão 110/111/112
-function rbDrumNotes(evs, dynamics) {
+// Versões da pauta (dificuldades dos jogos de ritmo), da mais simples para a completa
+export const LEVELS = ['easy', 'medium', 'hard', 'expert'];
+export const LEVEL_NAME = { easy: 'Simples', medium: 'Média', hard: 'Avançada', expert: 'Completa' };
+// .mid estilo Rock Band: primeira nota de cada dificuldade (bombo); Expert também tem 95 = bombo duplo
+const RB_BASE = { easy: 60, medium: 72, hard: 84, expert: 96 };
+
+// .mid estilo Rock Band: notas base..base+5 (Expert 96–101), marcadores de timbalão 110/111/112 (comuns a todas)
+function rbDrumNotes(evs, dynamics, base = 96) {
   evs = evs.slice().sort((a, b) => a.tick - b.tick || (a.off ? -1 : 1));
   const spans = { 110: [], 111: [], 112: [] }, open = {};
   for (const e of evs) {
@@ -124,13 +178,13 @@ function rbDrumNotes(evs, dynamics) {
   }
   for (const k of Object.keys(open)) if (open[k] != null) spans[k].push([open[k], Infinity]);
   const pro = spans[110].length + spans[111].length + spans[112].length > 0;
-  const five = evs.some(e => !e.off && e.note === 101);
+  const five = evs.some(e => !e.off && e.note === base + 5);
   const mode = five && !pro ? 'five' : pro ? 'pro' : 'basic';
   const inSpan = (m, t) => spans[m].some(([a, b]) => t >= a && t < b);
   const out = [];
   for (const e of evs) {
-    if (e.off || e.note < 95 || e.note > 101) continue;
-    const lane = e.note <= 96 ? 0 : e.note - 96;
+    if (e.off || e.note < (base === 96 ? 95 : base) || e.note > base + 5) continue;
+    const lane = e.note <= base ? 0 : e.note - base;
     const tom = lane >= 2 && lane <= 4 && inSpan(108 + lane, e.tick);
     const vel = dynamics ? (e.vel >= 127 ? 125 : e.vel <= 1 ? 40 : 100) : 100;
     out.push([e.tick, pi(laneToPad(lane, mode, tom)), vel]);
@@ -152,8 +206,18 @@ export function parseChartText(text) {
     m = line.match(/^\s*(\d+)\s*=\s*TS\s+(\d+)(?:\s+(\d+))?/);
     if (m) sigs.push([+m[1], +m[2], 2 ** (m[3] != null ? +m[3] : 2)]);
   }
-  const body = sections.ExpertDrums ?? sections.HardDrums ?? sections.MediumDrums ?? sections.EasyDrums;
-  if (body == null) throw new Error('Este ficheiro .chart não tem a parte da bateria.');
+  const levels = {};
+  for (const lv of LEVELS) {
+    const body = sections[lv[0].toUpperCase() + lv.slice(1) + 'Drums'];
+    if (body != null) { const n = chartDrumNotes(body); if (n.length) levels[lv] = n; }
+  }
+  const notes = levels.expert || levels.hard || levels.medium || levels.easy;
+  if (!notes) throw new Error('Este ficheiro .chart não tem a parte da bateria.');
+  const name = kv('Name'), artist = kv('Artist');
+  return finish({ ppq, tempos, sigs, notes, levels, title: [artist, name].filter(Boolean).join(' - '), format: 'Clone Hero (.chart)' });
+}
+
+function chartDrumNotes(body) {
   const byTick = new Map();
   for (const line of body.split(/\r?\n/)) {
     const m = line.match(/^\s*(\d+)\s*=\s*N\s+(\d+)\s+(\d+)/);
@@ -176,8 +240,7 @@ export function parseChartText(text) {
       notes.push([t, pi(laneToPad(L, mode, tom)), vel]);
     }
   }
-  const name = kv('Name'), artist = kv('Artist');
-  return finish({ ppq, tempos, sigs, notes, title: [artist, name].filter(Boolean).join(' - '), format: 'Clone Hero (.chart)' });
+  return notes;
 }
 
 // Pacote .sng (Clone Hero): extrai notes.mid ou notes.chart
@@ -268,7 +331,7 @@ function dedupe(list) {
 
 // ------------------------------------------------------------ modelo da pauta
 export class Chart {
-  constructor(data) {
+  constructor(data, level) {
     this.data = data;
     this.ppq = data.ppq;
     this.tempos = data.tempos.length && data.tempos[0][0] === 0 ? data.tempos : [[0, 500000], ...data.tempos];
@@ -280,9 +343,15 @@ export class Chart {
       if (i) sec += (this.tempos[i][0] - this.tempos[i - 1][0]) / this.ppq * this.tempos[i - 1][1] / 1e6;
       this.tSec.push(sec);
     }
-    this.notes = data.notes.map(([tick, pi, vel], i) => ({ i, tick, pad: CHART_PADS[pi], vel, sec: this.secOf(tick) }));
+    // ficheiro importado com todas as versões guardadas: usa a versão pedida
+    let src = (data.levels && data.levels[level]) || data.notes;
+    this.level = data.levels ? (data.levels[level] ? level : 'expert') : (data.level || null);
+    if (!data.levels && data.auto) { this.level = level || 'expert'; src = simplifyNotes(data.notes, data.ppq, this.level); if (!src.length) { src = data.notes; this.level = 'expert'; } }
+    this.auto = !data.levels && !!data.auto;
+    this.notes = src.map(([tick, pi, vel], i) => ({ i, tick, pad: CHART_PADS[pi], vel, sec: this.secOf(tick) }));
+    if (data.levels) data.lastTick = Math.max(...Object.values(data.levels).map(ns => ns.length ? ns[ns.length - 1][0] : 0));
     // compassos até ao fim da última nota
-    const lastTick = this.notes[this.notes.length - 1].tick;
+    const lastTick = Math.max(this.notes[this.notes.length - 1].tick, data.lastTick || 0);
     this.bars = [];
     let tick = 0, si = 0;
     while (tick <= lastTick) {

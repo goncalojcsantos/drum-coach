@@ -1,5 +1,6 @@
 // Pauta de bateria sincronizada com o vídeo do YouTube: importação, alinhamento, pauta + pistas e avaliação nota a nota.
-import { parseChartFile, Chart, align, addAnchor, videoOf, chartOf, chartGroup, cleanTitle } from './chart.js';
+import { parseChartFile, Chart, align, addAnchor, videoOf, chartOf, chartGroup, cleanTitle, pickLevel, LEVELS, LEVEL_NAME } from './chart.js';
+import { READY } from './ready-songs.js';
 import { Notation } from './notation.js';
 import { Highway, assignHands } from './highway.js';
 import { judge, diffSpec } from './timing.js';
@@ -48,7 +49,7 @@ export class ChartPanel {
     this.pageKey = null;
     this.resetRun();
     if (s?.chart) {
-      try { this.chart = new Chart(s.chart); } catch { this.chart = null; }
+      try { this.chart = new Chart(s.chart, s.chartLevel || 'easy'); } catch { this.chart = null; }
     }
     if (this.chart) this.assignChartHands();
     this.computeTimes();
@@ -102,6 +103,7 @@ export class ChartPanel {
         <h2>Pauta de bateria</h2>
         <span class="sub">${esc(s.chartName || 'MIDI')} · ${ch.bars.length} compassos · ${ch.notes.length} notas</span>
         <div class="row tight chart-tools">
+          ${this.levelSegHtml()}
           <div class="seg" data-r="cview"><button data-v="both">Pauta + pistas</button><button data-v="notation">Pauta</button><button data-v="highway">Pistas</button></div>
           <label class="tog"><input type="checkbox" data-r="clisten"${this.listen ? ' checked' : ''}><span>Ouvir a bateria da pauta</span></label>
         </div>
@@ -124,6 +126,7 @@ export class ChartPanel {
     this.notation = new Notation(this.r.cnt);
     this.r.cview.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; this.view = b.dataset.v; this.applyView(); });
     this.r.clisten.addEventListener('change', () => { this.listen = this.r.clisten.checked; this.listenI = null; });
+    this.r.clevel?.addEventListener('click', (e) => { const b = e.target.closest('[data-lv]'); if (b) this.setLevel(b.dataset.lv, b); });
     this.hw = new Highway(this.r.chw);
     this.hw.setPads(ch.pads);
     this.mapBase = null;
@@ -193,18 +196,20 @@ export class ChartPanel {
     btn.disabled = true; btn.textContent = 'A carregar…';
     try {
       const data = await importEncore(it);
-      this.applyChartData(data, '');
+      this.applyChartData(data, '', { md5: it.md5, enc: it.enc || 0, artist: it.artist, name: it.name });
     } catch (err) {
       btn.disabled = false; btn.textContent = 'Usar esta';
       msg.innerHTML = `<span class="bad">${esc(err.message || 'Não consegui carregar esta pauta.')}</span> Experimenta outra versão.`;
     }
   }
 
-  applyChartData(data, fileName) {
+  applyChartData(data, fileName, src) {
     const s = this.song;
     s.chartName = (data.title || fileName || 'Pauta') + (data.format && data.format !== 'MIDI' ? ` (${data.format})` : '');
     delete data.title; delete data.format;
-    s.chart = data;
+    s.chartLevel = s.chartLevel || 'easy';
+    // vinda do Chorus Encore: guarda só a versão escolhida (as outras descarregam-se ao mudar)
+    if (src) { s.chartSrc = src; s.chart = pickLevel(data, s.chartLevel); } else { delete s.chartSrc; if (!data.levels) data.auto = true; s.chart = data; }
     s.chartSync = null;
     s.chartNudge = 0;
     this.s.saveSongs();
@@ -212,6 +217,52 @@ export class ChartPanel {
     this.load();
     this.s.renderSync?.();
     this.startAlign();
+  }
+
+  // ------------------------------------------------------------ versão da pauta (simples → completa)
+  levelChanged() {
+    this.s.saveSongs();
+    this.load();
+    this.s.renderLibrary();
+    this.s.fb?.clear?.();
+  }
+
+  levelSrc() {
+    const s = this.song;
+    if (s.chartSrc) return s.chartSrc;
+    const R = s.ready && READY.find(x => x.key === s.ready);
+    return R ? { md5: R.md5, enc: 0, artist: R.artist, name: R.title } : null;
+  }
+
+  levelSegHtml() {
+    const s = this.song, d = s.chart;
+    const avail = d.levels ? LEVELS.filter(l => d.levels[l]) : d.avail?.length ? d.avail : LEVELS;   // sem versões: geradas automaticamente
+    if (avail.length < 2) return '';
+    const cur = this.chart.level || 'expert';
+    return `<div class="lvl-pick"><span class="sub">Versão</span><div class="seg" data-r="clevel">${avail.map(l => `<button data-lv="${l}" class="${l === cur ? 'on' : ''}">${LEVEL_NAME[l]}</button>`).join('')}</div></div>`;
+  }
+
+  async setLevel(lv, btn) {
+    const s = this.song;
+    if (!s?.chart || lv === (this.chart?.level || 'expert')) return;
+    const msg = this.host.querySelector('[data-r="cmsg"]');
+    const src = this.levelSrc();
+    // versões já disponíveis no iPad (ficheiro com todas as versões, ou geradas automaticamente)
+    if (s.chart.levels || s.chart.auto || !src || (!s.chart.level && !s.ready && !s.chartSrc)) {
+      if (!s.chart.levels && !s.chart.auto) s.chart.auto = true;
+      s.chartLevel = lv; this.levelChanged(); return;
+    }
+    btn.textContent = '…';
+    try {
+      const data = await importEncore(src);
+      delete data.title; delete data.format;
+      s.chartLevel = lv;
+      s.chart = pickLevel(data, lv);
+      this.levelChanged();
+    } catch (err) {
+      btn.textContent = LEVEL_NAME[lv];
+      if (msg) msg.innerHTML = `<span class="bad">Não consegui carregar esta versão (${esc(err.message || 'sem ligação')}). Tenta outra vez.</span>`;
+    }
   }
 
   status(extra) {

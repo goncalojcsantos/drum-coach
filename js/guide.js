@@ -43,6 +43,7 @@ const G = {
   practiceSong: {
     title: 'Praticar uma música',
     steps: [
+      { h: 'Escolhe a versão', t: 'Em cima, na pauta, escolhe a <b>Versão</b>: <b>Simples</b> (só o essencial: bombo, tarola e prato nos tempos), <b>Média</b>, <b>Avançada</b> ou <b>Completa</b> (igual à música).<br><br>Começa pela Simples. Quando acertares mais de 90%, passa à seguinte.' },
       { h: 'Ver o que tocar', t: 'A <b>pauta</b> mostra 2 compassos de cada vez com uma linha a andar. As <b>pistas</b> mostram as notas a chegar da direita para a linha azul.<br><br>Cores: <b>laranja D</b> = mão direita, <b>azul E</b> = mão esquerda. As notas que acertas ficam com contorno verde; os pontos mostram onde bateste.' },
       { h: 'Repetir uma parte difícil', t: 'No <b>mapa da música</b> (a faixa com todos os compassos), <b>arrasta o dedo</b> por cima dos compassos que queres treinar. A app repete essa parte sem parar.<br><br>Para saltar para um sítio, toca uma vez no mapa.' },
       { h: 'Começar devagar', t: 'Escolhe <b>75%</b> (ou 50%) de velocidade. Liga <b>Acelerar a cada volta</b>: a cada repetição a música fica um pouco mais rápida, até chegar aos 100%.' },

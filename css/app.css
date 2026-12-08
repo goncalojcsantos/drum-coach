@@ -481,3 +481,4 @@ a.btn, label.btn { display: inline-block; text-decoration: none; }
 .song-bar-title { font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .btn:disabled { opacity: .4; cursor: default; }
 .song-controls.has-chart .sc-sync, .song-controls.has-chart .sync-msg { display: none; }
+.lvl-pick { display: flex; align-items: center; gap: 6px; }
