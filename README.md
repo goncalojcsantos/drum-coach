@@ -26,7 +26,7 @@ A drum practice web app for iPad and electronic drum kits (built around the Ales
 - **Backup:** Configurar → "Cópia de segurança" exports all players and settings as JSON (download + clipboard) and restores from pasted text. Data otherwise lives only in the iPad's browser storage.
 
 ## Development
-Serve the folder over HTTP (for example, `python -m http.server`). The keyboard plays the kit in test mode: Z kick, X snare, C hi-hat, V open hi-hat, A/S/D toms, Q crash, W ride. Add `?debug` to expose `window.__dc`.
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how the app works, the iPad constraints and the content rules. In short: serve the folder over HTTP (for example, `python -m http.server`). The keyboard plays the kit in test mode: Z kick, X snare, C hi-hat, V open hi-hat, A/S/D toms, Q crash, W ride. Add `?debug` to expose `window.__dc`.
 
 | File | Purpose |
 |---|---|
@@ -50,3 +50,6 @@ Serve the folder over HTTP (for example, `python -m http.server`). The keyboard 
 | `js/audio.js` | Clicks, synth drums, audio↔performance clock |
 | `js/storage.js` | Players and persistence (localStorage) |
 | `js/wiring.js`, `wiring.html` | Wiring diagram |
+
+## License
+[MIT](LICENSE)
