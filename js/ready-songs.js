@@ -4,11 +4,13 @@
 // Todos os vídeos foram verificados como disponíveis em Portugal e incorporáveis.
 // A pauta é descarregada do Chorus Encore quando a música é adicionada (só a pauta, sem áudio).
 // sync: tempo no vídeo = videoOf(sync, tempo na pauta) — ver chart.js
+// blocked: o vídeo deixou de tocar (fica na lista para quem já a juntou, mas não aparece para juntar).
+// Para verificar todos os vídeos: python -P tools/sync/checkvideos.py
 export const READY = [
   {"key": "wwry", "artist": "Queen", "title": "We Will Rock You", "level": 1, "videoId": "u5r9drBQqTM", "md5": "631c39ef88d2b11022861b38309f2fc8", "charter": "Harmonix", "sync": {"anchors": [{"c": 5.9259, "v": 5.9812}, {"c": 125.6493, "v": 125.7036}], "scale": 0.999992}},
   {"key": "sna", "artist": "The White Stripes", "title": "Seven Nation Army", "level": 1, "videoId": "7VV2f_6eNKA", "md5": "31052418e1e22ee0569a63a3502ab513", "charter": "Harmonix", "sync": {"anchors": [{"c": 12.1734, "v": 12.4799}, {"c": 231.7408, "v": 232.0498}], "scale": 1.000011}},
   {"key": "tiger", "artist": "Survivor", "title": "Eye of the Tiger", "level": 1, "videoId": "BL5o5Psb_60", "md5": "0e2433409093562fbc01b8351c7cc5c1", "charter": "Harmonix", "sync": {"anchors": [{"c": 13.2975, "v": 13.3589}, {"c": 249.4916, "v": 249.553}], "scale": 1}},
-  {"key": "aobtd", "artist": "Queen", "title": "Another One Bites the Dust", "level": 2, "videoId": "JXoAN4QMFDA", "md5": "4d46aa88aa91c57c5bfaab81ae8bb567", "charter": "Harmonix", "sync": {"anchors": [{"c": 4.486, "v": 4.5123}, {"c": 220.0695, "v": 220.0959}], "scale": 1}},
+  {"key": "aobtd", "artist": "Queen", "title": "Another One Bites the Dust", "level": 2, "blocked": "2026-12: vídeo bloqueado pela SME; sem versão drumless original disponível", "videoId": "JXoAN4QMFDA", "md5": "4d46aa88aa91c57c5bfaab81ae8bb567", "charter": "Harmonix", "sync": {"anchors": [{"c": 4.486, "v": 4.5123}, {"c": 220.0695, "v": 220.0959}], "scale": 1}},
   {"key": "prayer", "artist": "Bon Jovi", "title": "Livin' on a Prayer", "level": 2, "videoId": "RXo0wEIVJcM", "md5": "6b2ba72c588554868b1460b5f9352a2d", "charter": "Harmonix", "sync": {"anchors": [{"c": 22.6331, "v": 21.531}, {"c": 258.8096, "v": 257.7076}], "scale": 1}},
   {"key": "uptown", "artist": "Mark Ronson ft. Bruno Mars", "title": "Uptown Funk", "level": 2, "videoId": "qaXJdLl1yYM", "md5": "43eab1130a7e96e79448d6e3e71be3cb", "charter": "Harmonix", "sync": {"anchors": [{"c": 4.6957, "v": 4.7063}, {"c": 270.7825, "v": 270.7939}], "scale": 1.000002}},
   {"key": "teen", "artist": "Nirvana", "title": "Smells Like Teen Spirit", "level": 4, "videoId": "pnrH1zl3XIQ", "md5": "90c8f352caa02c226eaab5a82a271b95", "charter": "Harmonix", "sync": {"anchors": [{"c": 10.9142, "v": 10.5695}, {"c": 291.8762, "v": 291.5322}], "scale": 1.000002}},

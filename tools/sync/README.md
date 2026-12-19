@@ -23,3 +23,7 @@ Notas aprendidas:
 - Em músicas com partes esparsas, algumas janelas podem cair uma semicolcheia ao lado; usa a mediana das janelas
   (`ALIGN_WIN=0.3` limita a procura local).
 - Confirma o número de notas da pauta: pautas da comunidade podem ser pobres (ex.: Radioactive, ~250 notas).
+
+Verificar os vídeos de vez em quando: `python -P tools/sync/checkvideos.py` (a partir da raiz do repositório).
+Se um vídeo deixar de tocar, procura outro com batch.py; se não houver nenhum, marca a música com `"blocked": "motivo"`
+em `js/ready-songs.js` (deixa de aparecer para juntar, mas continua para quem já a tem).

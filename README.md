@@ -39,8 +39,8 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how the app works, the iPad c
 | `js/chart.js` | Drum-chart readers (MIDI, Clone Hero .mid/.chart/.sng), chart model, video alignment |
 | `js/highway.js` | Note highway (lanes with kit icons, hand colours, hit markers) |
 | `js/chart-ui.js` | Drum chart panel in the songs screen (notation, highway, scoring) |
-| `js/ready-songs.js` | Ready songs (38): drumless YouTube video + Clone Hero chart, pre-synced (offsets measured from audio) |
-| `tools/sync/` | Offline scripts used to measure those offsets (see its README) |
+| `js/ready-songs.js` | Ready songs (37 available): drumless YouTube video + Clone Hero chart, pre-synced (offsets measured from audio) |
+| `tools/sync/` | Offline scripts used to measure those offsets (see its README); `checkvideos.py` checks that all their videos still play |
 | `js/encore.js` | In-app Chorus Encore search; fetches only the chart from a .sng via HTTP Range requests |
 | `js/guide.js` | Step-by-step "Como fazer?" guides (add a song, Clone Hero / MuseScore download, sync, practice) |
 | `js/editor.js` | Exercise editor |

@@ -224,8 +224,9 @@ export class Songs {
     if (!this.r.ready) return;
     const have = new Set(this.songs.map(s => s.ready).filter(Boolean));
     const lv = this.readyLevel || 0;
-    const levels = [...new Set(READY.map(R => R.level))].sort();
-    const list = READY.filter(R => !lv || R.level === lv).sort((x, y) => x.level - y.level || x.artist.localeCompare(y.artist));
+    const avail = READY.filter(R => !R.blocked);
+    const levels = [...new Set(avail.map(R => R.level))].sort();
+    const list = avail.filter(R => !lv || R.level === lv).sort((x, y) => x.level - y.level || x.artist.localeCompare(y.artist));
     let last = null;
     this.r.ready.innerHTML = `<div class="ready-lvrow"><span class="sub">Nível</span><div class="seg ready-lv">${[0, ...levels].map(l => `<button data-readylv="${l}" class="${l === lv ? 'on' : ''}">${l || 'Todas'}</button>`).join('')}</div></div>` +
       list.map(R => {

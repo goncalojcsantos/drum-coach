@@ -13,7 +13,7 @@ import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 import { bindGuides } from './guide.js';
 import { cloud, cloudConfigured } from './cloud.js';
 
-const VERSION = '2026.12.19b';
+const VERSION = '2026.12.19c';
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
