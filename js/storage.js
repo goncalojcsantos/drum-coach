@@ -1,4 +1,4 @@
-// Tudo fica guardado só no iPad (localStorage). Sem contas, sem servidores.
+// Tudo fica guardado no iPad (localStorage). Opcionalmente, uma cópia é sincronizada na nuvem (ver cloud.js).
 // Definições do kit (mapa de pads, calibração, som) são partilhadas; cada jogador tem o seu progresso.
 
 const KEY = 'drumcoach.v2';
@@ -42,20 +42,26 @@ function newPlayer(name) {
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (raw && Array.isArray(raw.players)) {
-      raw.device = { ...DEVICE_DEFAULTS, ...raw.device };
-      raw.players = raw.players.map(p => ({ ...clone(PLAYER_DEFAULTS), ...p, metro: { ...PLAYER_DEFAULTS.metro, ...(p.metro || {}) } }));
-      return raw;
-    }
+    if (raw && Array.isArray(raw.players)) return normalize(raw);
   } catch { /* dados corrompidos: começa de novo */ }
   return { device: clone(DEVICE_DEFAULTS), players: [], current: null };
 }
 
 let saveTimer = null;
+const saveListeners = [];
+export function onSave(fn) { saveListeners.push(fn); }
+function writeNow() {
+  clearTimeout(saveTimer);
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* armazenamento cheio/bloqueado */ }
+}
+// mod = momento da última alteração (do estado e do jogador atual), usado pela sincronização
 export function save(now = false) {
   clearTimeout(saveTimer);
-  const write = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* armazenamento cheio/bloqueado */ } };
-  if (now) write(); else saveTimer = setTimeout(write, 400);
+  state.mod = Date.now();
+  const p = player();
+  if (p) p.mod = state.mod;
+  if (now) writeNow(); else saveTimer = setTimeout(writeNow, 400);
+  for (const fn of saveListeners) { try { fn(); } catch { /* ignora */ } }
 }
 
 function player() {
@@ -87,6 +93,7 @@ export const players = {
   switchTo(id) { if (state.players.some(p => p.id === id)) { state.current = id; save(true); } },
   remove(id) {
     state.players = state.players.filter(p => p.id !== id);
+    state.removed = [...new Set([...(state.removed || []), id])];   // para não voltar a aparecer vindo da nuvem
     if (state.current === id) state.current = state.players[0]?.id || null;
     save(true);
   },
@@ -99,6 +106,81 @@ export function importAll(text) {
   const st = data && data.app === 'drumcoach' ? data.state : null;
   if (!st || !Array.isArray(st.players)) throw new Error('Ficheiro inválido');
   localStorage.setItem(KEY, JSON.stringify(st));
+}
+
+// ---- sincronização (cloud.js)
+// Definições que dependem do aparelho/app e não se copiam de outro aparelho
+const LOCAL_ONLY = ['calibMs', 'calibDone', 'monitorMidi', 'clickVolume', 'setupDismissed'];
+export const getState = () => state;
+
+function normalize(raw) {
+  raw.device = { ...DEVICE_DEFAULTS, ...raw.device };
+  raw.players = raw.players.map(p => ({ ...clone(PLAYER_DEFAULTS), ...p, metro: { ...PLAYER_DEFAULTS.metro, ...(p.metro || {}) } }));
+  return raw;
+}
+
+// Substitui o estado local pelo da nuvem (mantendo as definições locais deste aparelho e o jogador escolhido).
+export function applyRemote(remote) {
+  const next = normalize(clone(remote));
+  for (const k of LOCAL_ONLY) next.device[k] = state.device[k];
+  next.current = next.players.some(p => p.id === state.current) ? state.current : (next.players[0]?.id || null);
+  state = next;
+  writeNow();
+}
+
+// Junta dois estados alterados em paralelo (raro: dois aparelhos sem rede). Nada de progresso se perde:
+// minutos por dia = máximo, sessões = união, lições/músicas = o melhor resultado; o resto vem do mais recente.
+export function mergeRemote(remote) {
+  const r = normalize(clone(remote)), l = state;
+  const removed = [...new Set([...(l.removed || []), ...(r.removed || [])])];
+  const newer = (r.mod || 0) > (l.mod || 0) ? r : l;
+  const byId = (a, b) => {
+    const m = new Map();
+    for (const x of [...(a || []), ...(b || [])]) if (x && x.id != null && !m.has(x.id)) m.set(x.id, x);
+    return [...m.values()];
+  };
+  const device = { ...newer.device };
+  const older = newer === r ? l : r;
+  device.songs = byId(newer.device.songs, older.device.songs);
+  device.custom = byId(newer.device.custom, older.device.custom);
+  for (const k of LOCAL_ONLY) device[k] = l.device[k];
+  const players = [];
+  for (const id of new Set([...l.players, ...r.players].map(p => p.id))) {
+    if (removed.includes(id)) continue;
+    const a = l.players.find(p => p.id === id), b = r.players.find(p => p.id === id);
+    players.push(a && b ? mergePlayer(a, b) : clone(a || b));
+  }
+  state = { ...l, device, players, removed, mod: Date.now() };
+  if (!players.some(p => p.id === state.current)) state.current = players[0]?.id || null;
+  writeNow();
+}
+
+function mergePlayer(a, b) {
+  const [n, o] = (b.mod || 0) > (a.mod || 0) ? [b, a] : [a, b];
+  const out = clone(n);
+  out.days = { ...o.days };
+  for (const [k, v] of Object.entries(n.days || {})) out.days[k] = Math.max(v, out.days[k] || 0);
+  const seen = new Set(), sessions = [];
+  for (const x of [...(n.sessions || []), ...(o.sessions || [])]) {
+    const key = `${x.date}|${x.type || ''}|${x.title || ''}`;
+    if (!seen.has(key)) { seen.add(key); sessions.push(x); }
+  }
+  out.sessions = sessions.sort((x, y) => String(y.date).localeCompare(String(x.date))).slice(0, 300);
+  const better = (x, y) => {   // resultados de lições/músicas: fica o que tem mais tentativas/estrelas
+    if (!x) return y; if (!y) return x;
+    const sx = (x.plays || 0) * 10 + (x.stars || 0) + (x.mastered ? 5 : 0), sy = (y.plays || 0) * 10 + (y.stars || 0) + (y.mastered ? 5 : 0);
+    const w = sy > sx ? { ...x, ...y } : { ...y, ...x };
+    if (x.best != null || y.best != null) w.best = Math.max(x.best ?? 0, y.best ?? 0);
+    if (x.stars != null || y.stars != null) w.stars = Math.max(x.stars ?? 0, y.stars ?? 0);
+    if (x.completed || y.completed) w.completed = true;
+    if (x.mastered || y.mastered) w.mastered = true;
+    return w;
+  };
+  for (const f of ['lessons', 'songStats']) {
+    out[f] = {};
+    for (const k of new Set([...Object.keys(n[f] || {}), ...Object.keys(o[f] || {})])) out[f][k] = better(n[f]?.[k], o[f]?.[k]);
+  }
+  return out;
 }
 
 export function dayKey(d = new Date()) {

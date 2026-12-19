@@ -244,8 +244,23 @@
             <select id="prefClick"><option value="beep">Bip</option><option value="wood">Bloco de madeira</option><option value="cow">Cowbell</option></select></div>
           <label class="tog"><input type="checkbox" id="prefMonitor"><span>O iPad também toca sons de bateria (normalmente é o módulo que toca)</span></label>
           <div class="hint small">Teste com teclado: Z bombo · X tarola · C hi-hat · V hi-hat aberto · A/S/D toms · Q crash · W ride</div>
+          <h2 class="mt">Sincronização na nuvem</h2>
+          <div id="cloudBox">
+            <div id="cloudOff" class="hidden">
+              <p class="hint">Guarda uma cópia do progresso na nuvem, automaticamente. Serve de cópia de segurança e para usar os mesmos dados noutro aparelho ou noutra app.</p>
+              <div class="row"><button class="btn primary" id="cloudEnable">Ativar sincronização</button></div>
+              <p class="hint small mt">Já ativaste noutro aparelho? Escreve aqui o código (ou abre o link de sincronização):</p>
+              <div class="row"><input type="text" id="cloudCodeIn" class="code-in" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false"><button class="btn" id="cloudConnect">Ligar</button></div>
+            </div>
+            <div id="cloudOn" class="hidden">
+              <div class="pref"><label>Código de sincronização</label><b class="code-show" id="cloudCode"></b></div>
+              <p class="hint small">O código funciona como uma palavra-passe: quem o tiver vê e altera o progresso. Não o partilhes fora da família.</p>
+              <div class="row"><button class="btn" id="cloudSync">Sincronizar agora</button><button class="btn" id="cloudCopy">Copiar link</button><button class="btn danger" id="cloudOffBtn">Desligar</button></div>
+            </div>
+            <div class="hint small" id="cloudMsg"></div>
+          </div>
           <h2 class="mt">Cópia de segurança</h2>
-          <p class="hint">O progresso fica guardado só neste iPad. Faz uma cópia de vez em quando (guarda o ficheiro ou cola o texto numa nota).</p>
+          <p class="hint">O progresso fica guardado neste iPad (e na nuvem, se a sincronização estiver ativa). Também podes fazer uma cópia manual (guarda o ficheiro ou cola o texto numa nota).</p>
           <div class="row"><button class="btn" id="backupBtn">Fazer cópia</button><button class="btn" id="restoreBtn">Restaurar</button></div>
           <textarea id="backupText" class="backup hidden" rows="4" placeholder="Cola aqui a cópia de segurança e toca em Restaurar outra vez"></textarea>
           <div class="hint small" id="backupMsg"></div>

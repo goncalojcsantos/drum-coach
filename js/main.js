@@ -11,8 +11,9 @@ import { LESSONS, LESSON, CATEGORIES, setCustom } from './lessons-data.js';
 import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 import { bindGuides } from './guide.js';
+import { cloud, cloudConfigured } from './cloud.js';
 
-const VERSION = '2026.12.08h';
+const VERSION = '2026.12.19a';
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
@@ -864,6 +865,71 @@ $('restoreBtn').onclick = () => {
   try { importAll(ta.value.trim()); location.reload(); }
   catch { restoreArmed = false; $('backupMsg').textContent = 'Não consegui ler essa cópia. Confirma que colaste o texto completo.'; }
 };
+
+// sincronização na nuvem
+const startedAt = Date.now();
+let cloudReloadNow = false;   // ao ligar a um código, os dados da nuvem aparecem logo
+function renderCloud() {
+  const box = $('cloudBox');
+  if (!cloudConfigured()) {
+    $('cloudOff').classList.add('hidden'); $('cloudOn').classList.add('hidden');
+    $('cloudMsg').textContent = 'A sincronização na nuvem não está configurada nesta versão da app (ver docs/SYNC.md).';
+    return;
+  }
+  box.classList.remove('hidden');
+  const on = !!cloud.code;
+  $('cloudOff').classList.toggle('hidden', on);
+  $('cloudOn').classList.toggle('hidden', !on);
+  $('cloudCode').textContent = cloud.fmtCode(cloud.code);
+  const st = cloud.status;
+  const hhmm = (d) => d ? d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) : '';
+  $('cloudMsg').innerHTML = !on ? '' :
+    st.state === 'busy' ? 'A sincronizar…' :
+    st.state === 'ok' ? `Sincronizado às ${hhmm(st.at)}.` :
+    st.state === 'offline' ? 'Sem ligação à internet. O progresso fica guardado no iPad e é enviado quando houver rede.' :
+    st.state === 'error' ? `<span class="bad">Não consegui sincronizar: ${st.msg}</span>` :
+    (st.at ? `Última sincronização às ${hhmm(st.at)}.` : '');
+}
+cloud.onStatus(renderCloud);
+cloud.onRemoteChange(() => {
+  // chegaram dados de outro aparelho: recarrega já no arranque; mais tarde, só se nada estiver a tocar
+  const idle = cloudReloadNow || !document.querySelector('#summary:not(.hidden)') && Date.now() - startedAt < 10000;
+  if (idle || document.visibilityState !== 'visible') { location.reload(); return; }
+  $('cloudMsg').innerHTML = 'Há progresso novo de outro aparelho. <button class="btn sm" id="cloudReload">Atualizar</button>';
+  if (!$('cloudBanner')) {
+    const b = document.createElement('div');
+    b.id = 'cloudBanner'; b.className = 'cloud-banner';
+    b.innerHTML = 'Há progresso novo de outro aparelho. <button class="btn sm primary">Atualizar</button>';
+    b.querySelector('button').onclick = () => location.reload();
+    document.body.appendChild(b);
+  }
+});
+$('cloudEnable').onclick = async () => {
+  try { await cloud.enable(); } catch { /* o estado mostra o erro */ }
+  renderCloud();
+};
+$('cloudConnect').onclick = async () => {
+  cloudReloadNow = true;
+  try { await cloud.connect($('cloudCodeIn').value); }
+  catch (err) { renderCloud(); if (!cloud.code || err.message === 'Código incompleto') $('cloudMsg').innerHTML = `<span class="bad">${err.message === 'Código incompleto' ? 'O código tem 20 letras/números. Confirma que o escreveste todo.' : 'Não consegui ligar: ' + err.message}</span>`; return; }
+  renderCloud();
+};
+$('cloudSync').onclick = () => cloud.syncNow().catch(() => {});
+$('cloudCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(cloud.link()); $('cloudMsg').textContent = 'Link copiado. Abre-o no outro aparelho (ou na outra app) para ligar ao mesmo progresso.'; }
+  catch { $('cloudMsg').textContent = cloud.link(); }
+};
+let cloudOffArmed = false;
+$('cloudOffBtn').onclick = () => {
+  if (!cloudOffArmed) {
+    cloudOffArmed = true; setTimeout(() => { cloudOffArmed = false; }, 5000);
+    $('cloudMsg').textContent = 'Este aparelho deixa de sincronizar (os dados ficam no iPad e na nuvem). Toca em Desligar outra vez para confirmar. Guarda o código se quiseres voltar a ligar.';
+    return;
+  }
+  cloud.disconnect(); renderCloud();
+};
+cloud.init();
+renderCloud();
 
 initPracticeControls();
 initPrefs();

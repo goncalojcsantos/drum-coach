@@ -18,7 +18,7 @@ To publish your own copy, fork the repo and turn on GitHub Pages (Settings → P
 
 - **No build step, no dependencies.** Plain ES modules loaded straight from `index.html`, plain CSS in `css/app.css`. Keep it that way unless there's a strong reason: deploying is just `git push`.
 - **The UI language is Portuguese (Portugal).** User-facing text and most code comments are in pt-PT. Use pt-PT spelling (e.g. "ecrã", "registo", "facto"), not Brazilian Portuguese.
-- **All data stays on the device.** There's no server. State is one JSON object in `localStorage` under `drumcoach.v2` (see `js/storage.js`); users can back it up in Configurar → "Cópia de segurança". If you change the state shape, migrate old data in `storage.js` rather than breaking it: real players have months of progress saved.
+- **The device is the source of truth.** State is one JSON object in `localStorage` under `drumcoach.v2` (see `js/storage.js`); users can back it up in Configurar → "Cópia de segurança". Optional cloud sync (Firestore, no accounts) keeps a copy online: see [SYNC.md](SYNC.md). Every change must go through `save()` so it's synced. If you change the state shape, migrate old data in `storage.js` rather than breaking it: real players have months of progress saved.
 - **Bump `VERSION` in `js/main.js` on every deploy.** It's shown in Configurar. GitHub Pages caches files for about 10 minutes, so this is how you check that the iPad is running the new code.
 
 ## Target platform (important)

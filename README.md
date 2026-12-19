@@ -23,7 +23,7 @@ A drum practice web app for iPad and electronic drum kits (built around the Ales
 - **Kit:** live kit view and velocity/evenness statistics per pad.
 - **Progresso:** daily goal ring, streak, 14-day chart, totals, skills per category, session history.
 - **Players:** separate progress per player. The kit setup (pad map, calibration, songs, custom exercises) is shared.
-- **Backup:** Configurar → "Cópia de segurança" exports all players and settings as JSON (download + clipboard) and restores from pasted text. Data otherwise lives only in the iPad's browser storage.
+- **Backup and sync:** Configurar → "Cópia de segurança" exports all players and settings as JSON (download + clipboard) and restores from pasted text. Optional cloud sync (Firebase, no accounts: a private sync code) keeps a copy online and shares progress between devices; see [docs/SYNC.md](docs/SYNC.md).
 
 ## Development
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how the app works, the iPad constraints and the content rules. In short: serve the folder over HTTP (for example, `python -m http.server`). The keyboard plays the kit in test mode: Z kick, X snare, C hi-hat, V open hi-hat, A/S/D toms, Q crash, W ride. Add `?debug` to expose `window.__dc`.
@@ -48,7 +48,8 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how the app works, the iPad c
 | `js/timing.js` | Judging, session statistics, histogram |
 | `js/input.js` | MIDI, keyboard and touch input |
 | `js/audio.js` | Clicks, synth drums, audio↔performance clock |
-| `js/storage.js` | Players and persistence (localStorage) |
+| `js/storage.js` | Players and persistence (localStorage), merge for sync |
+| `js/cloud.js`, `js/cloud-config.js` | Optional cloud sync (Firestore REST) |
 | `js/wiring.js`, `wiring.html` | Wiring diagram |
 
 ## License
