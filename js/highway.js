@@ -62,6 +62,8 @@ export class Highway {
     this.laneMax = laneMax; this.laneMin = laneMin;
     this.lanes = [];
     this.colorBy = 'hand';   // 'hand' | 'pad'
+    this.kit = null;         // KitView opcional: mini bateria com a próxima peça
+    this.overlay = null;     // texto grande por cima das pistas (ex.: contagem 3-2-1 antes do loop)
   }
 
   setPads(pads) {
@@ -116,6 +118,11 @@ export class Highway {
       c.fillRect(xx - (b.bar ? 1 : 0.5), 0, b.bar ? 2 : 1, h);
     }
 
+    // próximas notas por tocar (para a mini bateria)
+    let nextT = Infinity;
+    for (const n of notes) if (!n.res && n.t >= now - 40 && n.t < nextT) nextT = n.t;
+    const next = nextT < Infinity ? { t: nextT, pads: notes.filter(n => !n.res && Math.abs(n.t - nextT) < 25).map(n => n.pad) } : null;
+
     // notas
     const big = laneH >= 30;
     for (const n of notes) {
@@ -135,6 +142,15 @@ export class Highway {
       c.fill();
       c.globalAlpha = 1;
       if (done && n.res !== 'miss') { c.strokeStyle = GRADE_COLOR[n.res]; c.lineWidth = 2.5; this.rect(c, xx - nw / 2, y, nw, nh, 4); c.stroke(); }
+      // fora do tempo: seta para o lado onde bateste (◀ adiantado, ▶ atrasado)
+      if ((n.res === 'good' || n.res === 'off') && n.off != null && Math.abs(n.off) >= 12) {
+        const early = n.off < 0, ax = xx + (early ? -1 : 1) * (nw / 2 + 7), ay = y + nh / 2, s = Math.min(6, nh / 3);
+        c.fillStyle = GRADE_COLOR[n.res];
+        c.beginPath();
+        if (early) { c.moveTo(ax - s, ay); c.lineTo(ax + s * 0.6, ay - s); c.lineTo(ax + s * 0.6, ay + s); }
+        else { c.moveTo(ax + s, ay); c.lineTo(ax - s * 0.6, ay - s); c.lineTo(ax - s * 0.6, ay + s); }
+        c.closePath(); c.fill();
+      }
       if (acc && !done) { c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(xx - nw / 2 + 2, y + 2, nw - 4, 3); }
       if (n.pad === 'hhOpen') { c.strokeStyle = done ? 'rgba(255,255,255,.5)' : '#111'; c.lineWidth = 1.6; c.beginPath(); c.arc(xx, y + nh / 2, Math.min(4.5, nh / 4), 0, Math.PI * 2); c.stroke(); }
       else if (big && n.hand && !done && this.colorBy === 'hand' && !ghost) {
@@ -157,10 +173,19 @@ export class Highway {
       if (!ht.grade) { c.strokeStyle = '#0b0d18'; c.lineWidth = 1; c.stroke(); }
     }
 
+    // contagem (ex.: 3-2-1 antes de o loop recomeçar)
+    if (this.overlay) {
+      c.font = `900 ${Math.min(120, h * 0.7)}px -apple-system, sans-serif`;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = 'rgba(255,255,255,.22)';
+      c.fillText(this.overlay, hitX + (w - hitX) * 0.45, h / 2);
+    }
+
     // linha de "agora" com marcador
     c.fillStyle = '#22d3ee';
     c.fillRect(hitX - 1.5, 0, 3, h);
     c.beginPath(); c.moveTo(hitX - 8, 0); c.lineTo(hitX + 8, 0); c.lineTo(hitX, 10); c.closePath(); c.fill();
+    this.kit?.draw(now, next, hits.filter(ht => !ht.ghost));
   }
 
   rect(c, x, y, w, h, r) {

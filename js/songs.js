@@ -1,7 +1,7 @@
 // Tocar com músicas do YouTube: biblioteca, sincronização por toques, loop A-B, velocidade e avaliação do tempo.
 
 import { judge, SessionStats, coachTip } from './timing.js';
-import { FeedbackPanel, fmtMs, fmtDur, esc, diffSegHtml, sparkline } from './ui.js';
+import { FeedbackPanel, fmtMs, fmtDur, esc, diffSegHtml, sparkline, celebrate } from './ui.js';
 export { sparkline };
 import { ChartPanel } from './chart-ui.js';
 import { READY } from './ready-songs.js';
@@ -409,7 +409,7 @@ export class Songs {
     this.r.drop.value = String(s.drop || 0);
     this.dropEnd(true); this.dropLog = [];
     this.renderLearn();
-    this.lastRec = null; this.rec = null; this.lastWeak = null; this.replaying = false; this.concert = null;
+    this.lastRec = null; this.rec = null; this.lastWeak = null; this.lastResult = null; this.replaying = false; this.concert = null;
     this.renderAfter();
     try {
       const YT = await loadYouTubeApi();
@@ -679,6 +679,7 @@ export class Songs {
       this.ctx.addSession(rec);
       const st = this.ctx.store.songStats || {};
       const cur = st[this.song.id] || { best: 0, plays: 0 };
+      const prevBest = cur.best || 0;
       cur.plays++;
       if ((this.song.rate || 1) === 1) cur.best = Math.max(cur.best, rec.accuracy);
       st[this.song.id] = cur;
@@ -691,6 +692,14 @@ export class Songs {
       const lt = limbTip(limbs);
       if (lt) this.r.tip.textContent += ' ' + lt;
       if (this.lastHh != null && this.lastHh < 85) this.r.tip.textContent += ` Hi-hat aberto/fechado como na pauta: ${this.lastHh}% (vê o pedal).`;
+      // resultado para o ecrã do fim: precisão, pontos, sequência e cada secção
+      const secList = cs && this.chartPanel.chart ? this.chartPanel.sections() : [];
+      this.lastResult = {
+        acc: rec.accuracy, hit: cs?.hit, notes: cs?.notes, pts: this.fb.pts, combo: this.fb.bestCombo,
+        newBest: (this.song.rate || 1) === 1 && cur.plays > 1 && rec.accuracy > prevBest,
+        secs: (cs?.secs || []).map(x => ({ ...x, ...(secList.find(y => y.name === x.name) || {}) })).filter(x => x.a != null),
+      };
+      if (this.lastResult.newBest) celebrate('Novo recorde!');
       this.renderLibrary();
       this.renderAfter();
     }
@@ -830,6 +839,17 @@ export class Songs {
     const box = this.r.after, s = this.song;
     if (!box || !s) return;
     const parts = [];
+    const R = this.lastResult;
+    if (R) {
+      const worst = R.secs.length >= 2 ? R.secs.reduce((a, b) => (b.acc < a.acc ? b : a)) : null;
+      const col = (a) => a >= 85 ? '#34d399' : a >= 65 ? '#facc15' : '#f87171';
+      parts.push(`<div class="res-song">
+        <div class="rs-top"><div class="rs-acc" style="color:${col(R.acc)}">${R.acc}%</div>
+          <div class="rs-info">${R.newBest ? '<div class="rs-best">🏆 Novo recorde!</div>' : ''}${R.notes ? `<div>Acertaste <b>${R.hit}</b> de ${R.notes} notas</div>` : ''}
+            ${R.pts ? `<div class="sub">⭐ ${R.pts.toLocaleString('pt-PT')} pontos · 🔥 melhor sequência ${R.combo}</div>` : ''}</div></div>
+        ${R.secs.length ? `<div class="rs-secs">${R.secs.map(x => `<div class="rs-sec"><span class="rs-name">${esc(x.name)}</span><span class="rs-bar"><i style="width:${Math.max(3, x.acc)}%;background:${col(x.acc)}"></i></span><span class="rs-pct">${x.acc}%</span>${worst && x === worst && x.acc < 85 ? `<button class="btn sm primary" data-w="sec:${x.a}:${x.b}">Treinar esta parte</button>` : ''}</div>`).join('')}</div>` : ''}
+      </div>`);
+    }
     const w = this.lastWeak;
     if (w) parts.push(`<div class="weak-box"><b>Compassos difíceis: ${w.a + 1}${w.b > w.a ? '–' + (w.b + 1) : ''}</b> <span class="sub">(${w.acc}% nesta sessão)</span>
       <div class="row tight"><button class="btn sm primary" data-w="slow">Repetir devagar (75%)</button><button class="btn sm" data-w="exercise">Criar exercício</button></div></div>`);
@@ -849,6 +869,15 @@ export class Songs {
     const s = this.song, cp = this.chartPanel, wk = this.lastWeak;
     if (!w || !s) return;
     if (w === 'replay') return this.replaying ? this.replayEnd() : this.replay();
+    if (w.startsWith('sec:')) {   // treinar uma secção do resultado: loop a 75%, a subir quando acerta
+      const [, a, b] = w.split(':').map(Number);
+      const r = (this.rates || RATES).filter(x => x <= 0.75).pop() || (this.rates || [1])[0];
+      this.player.setPlaybackRate(r); s.rate = r; s.ramp = 'smart'; this.r.ramp.value = 'smart';
+      this.saveSongs(); this.syncSegs();
+      cp.loopBars(a, b);
+      this.player.playVideo();
+      return;
+    }
     if (w === 'weaksec') {
       const ws = weakSection(this.songSessions()), list = cp.chart ? cp.sections() : [];
       const sec = ws && list.find(x => x.name === ws.name);

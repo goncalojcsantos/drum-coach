@@ -26,18 +26,23 @@ export class FeedbackPanel {
     this.host = host;
     host.classList.add('fb');
     host.innerHTML = `
-      <div class="judge"><span class="judge-word">Pronto</span><span class="judge-ms"></span></div>
+      <div class="judge-wrap"><div class="judge"><span class="judge-word">Pronto</span><span class="judge-ms"></span></div>
+        <div class="combo" hidden><span class="combo-n"></span><span class="combo-x"></span><span class="combo-pts"></span></div></div>
       <div class="meter">
         <div class="zone off-l"></div><div class="zone good-l"></div><div class="zone perfect"></div><div class="zone good-r"></div><div class="zone off-r"></div>
         <div class="meter-center"></div>
         <div class="meter-labels"><span>ADIANTADO</span><span>NO TEMPO</span><span>ATRASADO</span></div>
       </div>
-      <div class="stats">${labels.map((l, i) => `<div class="stat"><div class="stat-v" data-i="${i}">–</div><div class="stat-l">${l}</div></div>`).join('')}</div>`;
+      <div class="stats">${labels.map((l, i) => `<div class="stat"><div class="stat-v" data-i="${i}">–</div><div class="stat-l">${l}</div></div>`).join('')}</div>
+      <canvas class="kit-view" aria-hidden="true"></canvas>`;
+    this.kitCanvas = host.querySelector('.kit-view');   // mini bateria (desenhada pelas pistas)
     this.judgeEl = host.querySelector('.judge');
     this.word = host.querySelector('.judge-word');
     this.ms = host.querySelector('.judge-ms');
     this.meter = host.querySelector('.meter');
     this.vals = [...host.querySelectorAll('.stat-v')];
+    this.comboEl = host.querySelector('.combo');
+    this.resetGame();
     this.layout();
   }
 
@@ -64,6 +69,26 @@ export class FeedbackPanel {
     this.word.textContent = j.word;
     this.ms.textContent = offset == null ? '' : fmtMs(offset);
     if (offset != null) this.marker(offset, j.grade);
+    this.hitGame(j);
+  }
+
+  // sequência (combo) e pontos de jogo: ×2 a partir de 16 notas seguidas, ×4 a partir de 32; uma falha ou nota a mais recomeça
+  get mult() { return this.combo >= 32 ? 4 : this.combo >= 16 ? 2 : 1; }
+  resetGame() { this.combo = 0; this.bestCombo = 0; this.pts = 0; this.renderCombo(); }
+  hitGame(j) {
+    if (j.grade === 'off') { this.combo = 0; this.renderCombo(); return; }
+    this.combo++; this.bestCombo = Math.max(this.bestCombo, this.combo);
+    this.pts += Math.round((j.points || 0) * this.mult / 10);
+    this.renderCombo();
+  }
+  missGame() { if (this.combo) { this.combo = 0; this.renderCombo(); } }
+  renderCombo() {
+    const e = this.comboEl; if (!e) return;
+    e.hidden = !this.pts;
+    e.querySelector('.combo-n').textContent = this.combo >= 4 ? `🔥 ${this.combo}` : '';
+    const x = e.querySelector('.combo-x'), m = this.mult;
+    x.textContent = m > 1 ? `×${m}` : ''; x.className = 'combo-x m' + m;
+    e.querySelector('.combo-pts').textContent = `${this.pts.toLocaleString('pt-PT')} pts`;
   }
 
   marker(offset, grade) {
@@ -78,7 +103,7 @@ export class FeedbackPanel {
     if (all.length > 12) all[0].remove();
   }
 
-  clear() { this.meter.querySelectorAll('.marker').forEach(k => k.remove()); this.vals.forEach(v => v.textContent = '–'); }
+  clear() { this.meter.querySelectorAll('.marker').forEach(k => k.remove()); this.vals.forEach(v => v.textContent = '–'); this.resetGame(); }
 
   set(i, v) { if (this.vals[i]) this.vals[i].textContent = v; }
 
@@ -102,4 +127,23 @@ export function sparkline(vals, w = 160, h = 36, pct = true) {
   const pts = vals.map((v, i) => `${(i / (vals.length - 1) * (w - 6) + 3).toFixed(1)},${(h - 3 - (v - lo) / span * (h - 6)).toFixed(1)}`);
   const last = pts[pts.length - 1].split(',');
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polyline points="${pts.join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="3" fill="currentColor"/></svg>`;
+}
+
+// Festa no ecrã (recorde, 3 estrelas, subir de nível): confetes durante ~2,5 s
+export function celebrate(text = '') {
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  const COLORS = ['#7c5cff', '#22d3ee', '#4ade80', '#facc15', '#f472b6', '#f59e0b'];
+  for (let i = 0; i < 70; i++) {
+    const p = document.createElement('i');
+    p.style.left = Math.random() * 100 + '%';
+    p.style.background = COLORS[i % COLORS.length];
+    p.style.animationDelay = (Math.random() * 0.6) + 's';
+    p.style.animationDuration = (1.6 + Math.random() * 1.2) + 's';
+    p.style.transform = `rotate(${Math.random() * 360}deg)`;
+    box.appendChild(p);
+  }
+  if (text) { const t = document.createElement('div'); t.className = 'confetti-text'; t.textContent = text; box.appendChild(t); }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 3200);
 }

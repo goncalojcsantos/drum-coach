@@ -16,13 +16,15 @@ import { LESSONS, LESSON, CATEGORIES, setCustom } from './lessons-data.js';
 import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 import { bindGuides } from './guide.js';
+import { xpParts, totalXp, levelInfo, xpFor } from './levels.js';
+import { celebrate } from './ui.js';
 import { cloud, cloudConfigured } from './cloud.js';
 
 // últimos erros de JavaScript (vão no registo de problemas ⚑)
 const errRing = [];
 window.addEventListener('error', (e) => { errRing.push(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}`); if (errRing.length > 10) errRing.shift(); });
 window.addEventListener('unhandledrejection', (e) => { errRing.push('promise: ' + String(e.reason?.message || e.reason).slice(0, 200)); if (errRing.length > 10) errRing.shift(); });
-const VERSION = '2026.12.23i';
+const VERSION = '2026.12.23j';
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
@@ -138,6 +140,7 @@ function onPlayerChanged() {
   refreshPracticeControls();
   refreshPrefs();
   layoutMeter();
+  updateLevel(true);
   updateTodayPill();
   $('playerPill').textContent = players.current()?.name || '—';
   if (lessonPlayer?.active) lessonPlayer.close();
@@ -772,11 +775,37 @@ function todayMinutes() { return Math.floor(((store.days || {})[dayKey()] || 0) 
 function updateTodayPill() {
   const m = todayMinutes();
   const pill = $('todayPill');
-  pill.textContent = `${m} / ${store.goal} min hoje`;
+  pill.textContent = `${m}/${store.goal} min`;
   pill.classList.toggle('ok', m >= store.goal);
+  updateLevel();
+}
+
+// nível e XP (ver levels.js): pílula no topo e festa quando sobe de nível
+function updateLevel(silent) {
+  const L = levelInfo(totalXp(store));
+  const lp = $('levelPill');
+  if (lp) { lp.textContent = `⭐ Nv ${L.level}`; lp.title = `${L.title} · ${L.xp} XP`; lp.style.setProperty('--lv', Math.round(L.frac * 100) + '%'); }
+  if (store.lastLevel == null || silent) { store.lastLevel = L.level; return L; }
+  if (L.level > store.lastLevel) {
+    store.lastLevel = L.level; save();
+    celebrate(`Nível ${L.level}!`);
+    padToast(`🎉 Subiste para o nível ${L.level}: ${L.title}`);
+  }
+  return L;
+}
+function renderLevel() {
+  const box = $('levelCard'); if (!box) return;
+  const L = updateLevel();
+  box.innerHTML = `<h2>⭐ Nível ${L.level} · ${L.title}</h2>
+    <div class="lv-bar"><i style="width:${Math.round(L.frac * 100)}%"></i></div>
+    <div class="sub">${L.xp.toLocaleString('pt-PT')} XP · faltam <b>${(L.to - L.xp).toLocaleString('pt-PT')}</b> para o nível ${L.level + 1}</div>
+    <table class="lv-parts">${xpParts(store).map(p => `<tr><td>${p.name}</td><td>${p.n}</td><td>${p.xp.toLocaleString('pt-PT')} XP</td></tr>`).join('')}</table>
+    <p class="hint small">Ganhas XP com cada minuto de prática (10 XP), cada estrela nas lições (50), cada música bem tocada, cada concerto e cada desafio da semana.</p>`;
+  void xpFor;
 }
 
 function renderProgress() {
+  renderLevel();
   const m = todayMinutes(), goal = store.goal, days = store.days || {};
   $('goalMin').textContent = m;
   $('goalOf').textContent = `de ${goal} min`;

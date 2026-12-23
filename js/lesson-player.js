@@ -2,6 +2,8 @@
 // (instrumento + tempo), mostra a pauta e as pistas, e dá estrelas no fim.
 
 import { Metronome } from './metronome.js';
+import { MusicGen, MUSIC_STYLES } from './music.js';
+import { KitView } from './kit-view.js';
 import { LESSON, CATEGORIES, compile } from './lessons-data.js';
 import { Notation } from './notation.js';
 import { PAD } from './kit.js';
@@ -9,7 +11,7 @@ import { Highway, assignHands } from './highway.js';
 import { judge, diffSpec } from './timing.js';
 import { regen, SIGHT_LEVELS, FILL_LENGTHS, SPEED_KINDS } from './generators.js';
 import { LimbTiming, limbTip } from './insights.js';
-import { FeedbackPanel, PAD_GROUP, fmtMs, starStr, esc, diffSegHtml, sparkline } from './ui.js';
+import { FeedbackPanel, PAD_GROUP, fmtMs, starStr, esc, diffSegHtml, sparkline, celebrate } from './ui.js';
 
 const POINTS = { perfect: 100, good: 70, off: 35, miss: 0 };
 
@@ -21,7 +23,8 @@ export class LessonPlayer {
     this.host = host;
     this.m = new Metronome(ctx.audio);
     this.running = false;
-    this.opts = { mode: 'play', reps: 4, auto: false, click: true, countIn: true, view: 'both' };
+    this.opts = { mode: 'play', reps: 4, auto: false, click: true, countIn: true, view: 'both', music: '0' };
+    this.music = new MusicGen(ctx.audio);
     this.buildDom();
     ctx.input.onHit((h) => this.onHit(h));
     this.m.onGrid = (g) => this.onGrid(g);
@@ -71,6 +74,7 @@ export class LessonPlayer {
             <button class="btn sm ghost lc-help" data-guide="lessonOptions">❓ O que são estas opções?</button>
             <div class="opt-group"><label>Modo</label><div class="seg" data-seg="mode"><button data-v="play">Tocar com tempo</button><button data-v="wait">Esperar por mim</button></div></div>
             <div class="opt-group adv-only"><label>Exigência no tempo</label>${diffSegHtml(this.ctx.store.difficulty)}</div>
+            <div class="opt-group"><label>Música de fundo</label><div class="seg" data-seg="music">${MUSIC_STYLES.map(m => `<button data-v="${m.id}">${m.name}</button>`).join('')}</div></div>
             <div class="opt-group"><label>Repetições</label><div class="seg" data-seg="reps"><button data-v="4">4×</button><button data-v="8">8×</button><button data-v="0">∞</button></div></div>
             <div class="opt-group"><label>Ver</label><div class="seg" data-seg="view"><button data-v="both">Pauta + pistas</button><button data-v="notation">Pauta</button><button data-v="highway">Pistas</button><button data-v="memory">De memória</button></div></div>
           </div>
@@ -109,8 +113,9 @@ export class LessonPlayer {
       seg.addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
         const key = seg.dataset.seg, v = key === 'reps' ? +b.dataset.v : b.dataset.v;
-        if (this.running) this.stop(false);
+        if (this.running && key !== 'music') this.stop(false);
         this.opts[key] = v;
+        if (key === 'music' && this.running && !this.lesson.ear && !this.lesson.speed) { this.music.style = +v; this.m.music = +v ? this.music : null; }
         this.saveOpts();
         this.syncOpts();
       });
@@ -158,6 +163,7 @@ export class LessonPlayer {
     for (const n of this.compiled.notes) n.pos = n.step / L.sub;
     assignHands(this.compiled.notes, L.den === 8 ? 2 : L.sub);
     this.hw = this.hw || new Highway(this.r.hw);
+    if (!this.hw.kit && this.fb.kitCanvas) this.hw.kit = new KitView(this.fb.kitCanvas);
     this.hw.setPads(this.compiled.notes.map(n => n.pad));
     const rec = this.record();
     if (this.ctx.store.lessonOpts) this.opts = { ...this.opts, ...this.ctx.store.lessonOpts };
@@ -282,6 +288,9 @@ export class LessonPlayer {
     this.m.silent = !this.opts.click;
     this.m.gap = { enabled: false, play: 1, mute: 1 };
     this.m.trainer = { enabled: false };
+    // música de fundo (não nos testes de ouvido e de velocidade, onde só interessa o clique)
+    this.music.style = L.ear || L.speed ? 0 : +this.opts.music || 0;
+    this.m.music = this.music.style ? this.music : null;
     this.m.start();
     this.spb = L.sig * L.sub;
     this.t0 = this.ctx.audio.audioToPerf(this.m.startAudioTime) + (this.opts.countIn ? this.spb * this.m.spacingMs : 0);
@@ -367,7 +376,7 @@ export class LessonPlayer {
         }
       }
       this.logHit(t, hit.pad, null);
-      if (this.gridLog.length) { this.extras++; this.fb.message('NOTA A MAIS', 'off', PAD[hit.pad].name); }
+      if (this.gridLog.length) { this.extras++; this.fb.missGame(); this.fb.message('NOTA A MAIS', 'off', PAD[hit.pad].name); }
       return;
     }
     const off = t - best.t;
@@ -384,6 +393,7 @@ export class LessonPlayer {
     for (const e of this.expected) {
       if (!e.res && nowAdj > e.t + win) {
         e.res = 'miss';
+        this.fb.missGame();
         if (e.rep === this.displayRep) this.notation.mark(e.step, e.pad, 'miss');
       }
     }
@@ -512,7 +522,7 @@ export class LessonPlayer {
       const stepAcc = {}, cnt = {};
       for (const e of done) { const k = `${e.step}:${e.pad}`; stepAcc[k] = (stepAcc[k] || 0) + POINTS[e.res]; cnt[k] = (cnt[k] || 0) + 1; }
       for (const k in stepAcc) stepAcc[k] = Math.round(stepAcc[k] / cnt[k]);
-      res = { mode: 'play', ...s, bpm, stars: starsFor(s.acc), extras: this.extras, reps: this.repResults.length, dur, stepAcc };
+      res = { mode: 'play', ...s, bpm, stars: starsFor(s.acc), extras: this.extras, reps: this.repResults.length, dur, stepAcc, pts: this.fb.pts, combo: this.fb.bestCombo };
       const lt = new LimbTiming();
       for (const e of done) if (e.res && e.res !== 'miss') lt.add(e.pad, e.off);
       res.limbs = lt.result();
@@ -551,6 +561,7 @@ export class LessonPlayer {
     }
     this.renderBest();
     this.showResults(res);
+    if (res.mode === 'play' && (res.newBest || (res.stars >= 3 && !res.speed))) celebrate(res.newBest ? 'Novo recorde!' : '★★★');
     this.ctx.onLessonDone?.(L.id, res, this.block);
   }
 
@@ -586,6 +597,7 @@ export class LessonPlayer {
         <div class="res-stars s${res.stars}">${starStr(res.stars)}</div>
         <h2>${res.stars === 3 ? 'Excelente' : res.stars === 2 ? 'Muito bom' : res.stars === 1 ? 'Bom começo' : 'Continua a treinar'}${res.newBest ? ' · novo recorde' : ''}</h2>
         <div class="sub">${res.bpm} BPM (${bpmNote}) · ${res.reps} passagens · ${res.n} notas</div>
+        ${res.pts ? `<div class="res-game"><span>⭐ <b>${res.pts.toLocaleString('pt-PT')}</b> pontos</span><span>🔥 melhor sequência <b>${res.combo}</b></span></div>` : ''}
         <div class="stats big">
           <div class="stat"><div class="stat-v">${Math.round(res.acc)}%</div><div class="stat-l">Precisão</div></div>
           <div class="stat"><div class="stat-v">${fmtMs(res.mean)}</div><div class="stat-l">Desvio médio</div></div>

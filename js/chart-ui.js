@@ -1,4 +1,5 @@
 // Pauta de bateria sincronizada com o vídeo do YouTube: importação, alinhamento, pauta + pistas e avaliação nota a nota.
+import { KitView } from './kit-view.js';
 import { parseChartFile, Chart, align, addAnchor, videoOf, chartOf, chartGroup, cleanTitle, pickLevel, LEVELS, LEVEL_NAME } from './chart.js';
 import { READY } from './ready-songs.js';
 import { Notation } from './notation.js';
@@ -35,7 +36,8 @@ export class ChartPanel {
   get active() { return this.synced && !this.aligning; }
 
   resetRun() {
-    this.res = new Map();      // índice da nota → resultado
+    this.res = new Map();
+    this.offs = new Map();   // índice da nota → desvio em ms (setas ◀ ▶ nas pistas)      // índice da nota → resultado
     this.pass = { pts: 0, n: 0 };   // volta atual do loop (para subir a velocidade quando acerta)
     this.sweepI = 0;
     this.points = 0; this.judged = 0; this.misses = 0; this.extras = 0; this.hitsOk = 0;
@@ -248,6 +250,7 @@ export class ChartPanel {
     this.r.clisten.addEventListener('change', () => { this.listen = this.r.clisten.checked; this.listenI = null; });
     this.r.clevel?.addEventListener('click', (e) => { const b = e.target.closest('[data-lv]'); if (b) this.setLevel(b.dataset.lv, b); });
     this.hw = new Highway(this.r.chw);
+    if (this.s.fb?.kitCanvas) this.hw.kit = new KitView(this.s.fb.kitCanvas);
     this.hw.setPads(ch.pads);
     this.mapBase = null;
     this.bindMap();
@@ -552,12 +555,14 @@ export class ChartPanel {
       this.logHit(vh, hit.pad, null);
       this.s.recHit?.(vh, hit, null);
       this.extras++;
+      this.s.fb.missGame();
       this.s.fb.message('NOTA A MAIS', 'off');
       return true;
     }
     const offMs = (vh - vt[best]) / rate * 1000;
     const j = judge(offMs, this.ctx.store.difficulty);
     this.res.set(best, j.grade);
+    (this.offs ||= new Map()).set(best, offMs);
     this.logHit(vh, hit.pad, j.grade);
     this.s.recHit?.(vh, hit, j.grade);
     this.points += j.points; this.judged++; this.hitsOk++;
@@ -655,6 +660,7 @@ export class ChartPanel {
     // saltos (seek, loop): recomeça a contagem dessa parte
     if (this.lastV != null && (v < this.lastV - 0.08 || v > this.lastV + 1.5)) {
       for (const k of [...this.res.keys()]) if (this.vt[k] >= v - 0.05) this.res.delete(k);
+      if (this.offs) for (const k of [...this.offs.keys()]) if (this.vt[k] >= v - 0.05) this.offs.delete(k);
       const old = (this.hitLog || []).filter(h => h.v >= v - 0.05);
       this.hitLog = (this.hitLog || []).filter(h => h.v < v - 0.05);
       this.prevHits = old.slice(-120);
@@ -686,6 +692,7 @@ export class ChartPanel {
         const i = this.sweepI++;
         if (this.res.has(i) || notes[i].pad === 'hhPedal' || this.startV == null || this.vt[i] < this.startV || this.s.replaying) continue;
         this.res.set(i, 'miss');
+        this.s.fb.missGame();
         this.misses++;
         this.pass.n++;
         this.addBar(notes[i].bar, 0);
@@ -706,7 +713,25 @@ export class ChartPanel {
         }
       }
     }
+    if (this.hw) this.hw.overlay = clock.playing ? this.countdown(v) : null;
     this.drawHighway(now, v);
+  }
+
+  // 3-2-1 antes de a parte começar: depois do salto para o ponto A (loop) ou antes da primeira nota da música
+  countdown(v) {
+    const ch = this.chart, s = this.song, sy = s.chartSync, nudge = (s.chartNudge || 0) / 1000;
+    const from = s.loopA != null ? s.loopA : 0;
+    const key = from + ':' + (s.chartLevel || '') + ':' + nudge + ':' + (sy?.anchors?.length || 0);
+    if (this.cdKey !== key) {
+      this.cdKey = key; this.cd = null;
+      const barV = (i) => videoOf(sy, ch.secOf(ch.bars[i].tick)) + nudge;
+      let i = s.loopA != null ? ch.bars.findIndex((b, k) => barV(k) >= from + 0.02) : (ch.notes[0]?.bar ?? -1);
+      if (i >= 0) { const b = ch.bars[i]; this.cd = { v: barV(i), beat: videoOf(sy, ch.secOf(b.tick + ch.ppq * 4 / b.den)) + nudge - barV(i) }; }
+    }
+    const cd = this.cd;
+    if (!cd || v >= cd.v || v < from - 0.2) return null;
+    const n = Math.ceil((cd.v - v) / cd.beat - 0.02);
+    return n >= 1 && n <= 4 ? String(n) : null;
   }
 
   drawPage(c) {
@@ -759,7 +784,7 @@ export class ChartPanel {
       }
       for (let i = this.lowerBound(v - pastV); i < ch.notes.length && this.vt[i] <= v + futV; i++) {
         const n = ch.notes[i];
-        notes.push({ t: clock.perfOf(this.vt[i]), pad: n.pad, hand: n.hand, res: this.res.get(i), mark: n.pad === 'snare' && n.vel <= 50 ? 'ghost' : n.vel >= 118 ? 'accent' : 'normal' });
+        notes.push({ t: clock.perfOf(this.vt[i]), pad: n.pad, hand: n.hand, res: this.res.get(i), off: this.offs?.get(i), mark: n.pad === 'snare' && n.vel <= 50 ? 'ghost' : n.vel >= 118 ? 'accent' : 'normal' });
       }
       for (const h of this.hitLog || []) if (h.v >= v - pastV && h.v <= v + 0.05) hits.push({ t: clock.perfOf(h.v), pad: h.pad, grade: h.grade });
       if (this.ctx.store.showPrevHits) for (const h of this.prevHits || []) if (h.v >= v - pastV && h.v <= v + futV) hits.push({ t: clock.perfOf(h.v), pad: h.pad, grade: h.grade, ghost: true });

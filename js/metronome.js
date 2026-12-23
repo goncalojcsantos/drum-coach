@@ -28,6 +28,7 @@ export class Metronome {
     this.visual = [];        // queued UI events { t, beat, counting, muted }
     this.onBpmChange = null;
     this.onGrid = null;      // chamado para cada nota da grelha agendada (após a contagem)
+    this.music = null;       // música de fundo (MusicGen): chamada em cada tempo, fora da contagem
   }
 
   get countInBars() { return this.countIn ? 1 : 0; }
@@ -98,6 +99,7 @@ export class Metronome {
       else if (this.subClick) this.audio.click(this.nextTime, 2);
     }
     if (isBeat && !counting && !muted && this.backing.style) this._backing(beat);
+    if (isBeat && !counting && !muted && this.music) this.music.beat(this.nextTime, beat, this.playedBars, this.bpm, this.beats);
     const t = this.audio.audioToPerf(this.nextTime);
     if (!counting) {
       const g = { t, bar: this.playedBars, beat, sub: this.tick % this.sub, muted };
