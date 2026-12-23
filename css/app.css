@@ -583,3 +583,46 @@ body.tv .song-controls .sc-transport .lbl { display: none; }
 .yt-item img { width: 80px; height: 45px; object-fit: cover; border-radius: 6px; flex: none; background: #000; }
 .yt-item > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .yt-item .good { color: var(--perfect); }
+
+/* ---------- tempo por membro ---------- */
+.limb-legend { display: flex; justify-content: space-between; margin: 4px 0 8px 110px; }
+.limb-row { display: grid; grid-template-columns: 100px 1fr 64px; gap: 10px; align-items: center; padding: 6px 0; }
+.limb-name { font-weight: 600; }
+.limb-track { position: relative; height: 12px; background: #252a48; border-radius: 6px; }
+.limb-zero { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--muted); }
+.limb-bar { position: absolute; top: 0; bottom: 0; border-radius: 6px; }
+.limb-bar.ok { background: var(--perfect); }
+.limb-bar.mid { background: var(--good); }
+.limb-bar.bad { background: var(--off); }
+.limb-val { text-align: right; font-variant-numeric: tabular-nums; }
+.sp-row.speed { grid-template-columns: 1fr auto 80px; }
+
+/* ---------- copia o que ouves / velocidade ---------- */
+.ear-run .notation-host { filter: blur(14px); opacity: .5; }
+.ear-run .highway-card canvas { visibility: hidden; }
+.speed-res { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; margin: 10px 0; }
+.speed-res .spark { color: var(--good); }
+
+/* ---------- trabalho de casa ---------- */
+.today-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.card.homework { display: flex; flex-direction: column; gap: 8px; }
+.card.homework textarea, .card.homework select { font: inherit; font-size: 14px; width: 100%; background: #232846; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: vertical; -webkit-user-select: text; user-select: text; }
+.hw-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.hw-item { display: inline-flex; align-items: center; background: #232846; border: 1px solid var(--accent); border-radius: 999px; overflow: hidden; }
+.hw-item button { font: inherit; font-size: 13px; background: none; border: 0; color: var(--text); padding: 6px 10px; cursor: pointer; }
+.hw-item .hw-x { padding: 6px 10px 6px 4px; color: var(--muted); }
+.btn.danger { background: var(--off); color: #fff; border-color: transparent; }
+[data-a="hw"].on { border-color: var(--accent); color: var(--accent2); }
+
+/* ---------- aprender esta música ---------- */
+.learn-btn.on { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2) inset; }
+.path { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-direction: column; gap: 12px; }
+.path li { display: flex; gap: 12px; align-items: flex-start; }
+.path .p-num { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #232846; border: 1px solid var(--line); font-weight: 700; }
+.path li.done .p-num { background: var(--perfect); color: #0f1220; border-color: transparent; }
+.path .p-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.p-secs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sec-btn.lv1 { border-color: var(--good); }
+.sec-btn.lv2 { border-color: var(--perfect); background: rgba(74,222,128,.12); }
+.btn.ok { border-color: var(--perfect); }
+body.tv .learn-card { display: none !important; }

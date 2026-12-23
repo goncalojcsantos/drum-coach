@@ -71,6 +71,18 @@ export class Plan {
     this.todayHost = todayHost;
     this.libHost = libHost;
     todayHost.addEventListener('click', (e) => this.onClick(e));
+    // trabalho de casa: notas e juntar exercícios
+    todayHost.addEventListener('input', (e) => {
+      if (e.target.dataset.hw !== 'notes') return;
+      clearTimeout(this._hwT);
+      this._hwT = setTimeout(() => { this.ctx.store.homework = { ...this.hw(), notes: e.target.value }; }, 400);
+    });
+    todayHost.addEventListener('change', (e) => {
+      if (e.target.dataset.hw !== 'add' || !e.target.value) return;
+      const hw = this.hw();
+      if (!hw.lessons.includes(e.target.value)) this.ctx.store.homework = { ...hw, lessons: [...hw.lessons, e.target.value] };
+      this.renderToday();
+    });
     libHost.addEventListener('click', (e) => this.onClick(e));
   }
 
@@ -95,18 +107,30 @@ export class Plan {
     return plan;
   }
 
+  // trabalho de casa do professor: { date, notes, lessons: [ids] }
+  hw() { const h = this.ctx.store.homework; return { date: h?.date || new Date().toISOString(), notes: h?.notes || '', lessons: (h?.lessons || []).filter(id => LESSON[id]) }; }
+
+  blockList() {
+    if (!this.hw().lessons.length) return BLOCKS;
+    // com trabalho de casa: um bloco próprio com 25% do tempo, os outros encolhem
+    return [{ id: 'hw', name: 'Trabalho de casa', frac: 0.25, kind: 'hw', why: 'O que o professor pediu na última aula.' }, ...BLOCKS.map(b => ({ ...b, frac: b.frac * 0.75 }))];
+  }
+
   blocks() {
     const goal = this.ctx.store.goal || 20;
     const plan = this.today();
-    const minsOf = BLOCKS.map(b => Math.max(2, Math.round(goal * b.frac)));
+    const list = this.blockList();
+    const minsOf = list.map(b => Math.max(2, Math.round(goal * b.frac)));
     // a música absorve o arredondamento para o total bater certo com o objetivo
     const diff = goal - minsOf.reduce((a, b) => a + b, 0);
-    const si = BLOCKS.findIndex(b => b.id === 'song');
+    const si = list.findIndex(b => b.id === 'song');
     minsOf[si] = Math.max(2, minsOf[si] + diff);
-    return BLOCKS.map((b, i) => {
+    const hwIds = this.hw().lessons, hwSec = plan.hwSec || {};
+    return list.map((b, i) => {
       const mins = minsOf[i];
       const spent = plan.spent[b.id] || 0;
-      const lesson = b.kind === 'lesson' ? LESSON[plan.lessons[b.id]] : null;
+      const lesson = b.kind === 'lesson' ? LESSON[plan.lessons[b.id]]
+        : b.kind === 'hw' ? LESSON[[...hwIds].sort((x, y) => (hwSec[x] || 0) - (hwSec[y] || 0))[0]] : null;
       return { ...b, mins, spent, done: spent >= mins * 60, lesson };
     });
   }
@@ -115,7 +139,8 @@ export class Plan {
   addTime(kind, id, sec) {
     const plan = this.today();
     let blockId = null;
-    if (kind === 'lesson') blockId = Object.keys(plan.lessons).find(k => plan.lessons[k] === id);
+    if (kind === 'lesson' && this.hw().lessons.includes(id)) { blockId = 'hw'; plan.hwSec = { ...(plan.hwSec || {}), [id]: ((plan.hwSec || {})[id] || 0) + sec }; }
+    else if (kind === 'lesson') blockId = Object.keys(plan.lessons).find(k => plan.lessons[k] === id);
     else if (kind === 'song') blockId = 'song';
     else if (kind === 'metro') blockId = 'time';
     if (!blockId) return;
@@ -124,6 +149,7 @@ export class Plan {
   }
 
   blockFor(lessonId) {
+    if (this.hw().lessons.includes(lessonId)) return this.blockList()[0];
     const plan = this.today();
     const id = Object.keys(plan.lessons).find(k => plan.lessons[k] === lessonId);
     return id ? BLOCKS.find(b => b.id === id) : null;
@@ -164,19 +190,39 @@ export class Plan {
               <div class="b-num">${b.done ? '✓' : i + 1}</div>
               <div class="b-main">
                 <div class="b-title">${esc(b.name)} <span class="sub">· ${b.mins} min</span></div>
-                <div class="b-what">${b.lesson ? esc(b.lesson.title) + ' ' + this.lessonBadge(b.lesson) : b.kind === 'song' ? (this.ctx.songsCount() ? 'Toca com uma música da tua biblioteca' : 'Adiciona uma música do YouTube') : 'Metrónomo com clique com pausas'}</div>
+                <div class="b-what">${b.kind === 'hw' && b.lesson ? esc(b.lesson.title) + ` <span class="sub">· ${this.hw().lessons.length} ${this.hw().lessons.length === 1 ? 'exercício' : 'exercícios'}</span>` : b.lesson ? esc(b.lesson.title) + ' ' + this.lessonBadge(b.lesson) : b.kind === 'song' ? (this.ctx.songsCount() ? 'Toca com uma música da tua biblioteca' : 'Adiciona uma música do YouTube') : 'Metrónomo com clique com pausas'}</div>
                 <div class="hint">${esc(b.why)}</div>
               </div>
               <div class="b-prog"><div class="progress"><div style="width:${Math.min(100, (b.spent / (b.mins * 60)) * 100)}%"></div></div><div class="sub">${fmtDur(Math.min(b.spent, b.mins * 60))} / ${b.mins}:00</div></div>
               <button class="btn">${b.done ? 'Outra vez' : 'Abrir'}</button>
             </div>`).join('')}
         </div>
-        <div class="card coach">
-          <h2>Dica do treinador</h2>
-          <p>${esc(this.coachTip())}</p>
-          <div class="hint">O plano adapta-se: quando concluis uma lição (2 estrelas a 80% do andamento alvo), o plano seguinte já traz a próxima.</div>
+        <div class="today-side">
+          ${this.homeworkCard()}
+          <div class="card coach">
+            <h2>Dica do treinador</h2>
+            <p>${esc(this.coachTip())}</p>
+            <div class="hint">O plano adapta-se: quando concluis uma lição (2 estrelas a 80% do andamento alvo), o plano seguinte já traz a próxima.</div>
+          </div>
         </div>
       </div>`;
+  }
+
+  homeworkCard() {
+    const hw = this.hw(), recs = this.ctx.store.lessons || {};
+    const has = hw.lessons.length || hw.notes;
+    const opts = CATEGORIES.map(c => {
+      const ls = LESSONS.filter(l => l.cat === c.id && !hw.lessons.includes(l.id));
+      return ls.length ? `<optgroup label="${esc(c.name)}">${ls.map(l => `<option value="${l.id}">${esc(l.title)}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+    return `<div class="card homework">
+      <div class="row-between"><h2>📝 Trabalho de casa</h2>${has ? `<span class="sub">desde ${new Date(hw.date).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' })}</span>` : ''}</div>
+      <textarea data-hw="notes" rows="2" placeholder="O que o professor pediu (ex.: groove da pág. 12 a 90 BPM, paradiddles 5 min)">${esc(hw.notes)}</textarea>
+      ${hw.lessons.length ? `<div class="hw-list">${hw.lessons.map(id => `<span class="hw-item"><button class="hw-open" data-lesson="${id}">${esc(LESSON[id].title)} <span class="mini-stars">${starStr(recs[id]?.stars || 0)}</span></button><button class="hw-x" data-hwdel="${id}" title="Tirar">×</button></span>`).join('')}</div>` : ''}
+      <select data-hw="add"><option value="">+ Juntar exercício…</option>${opts}</select>
+      <div class="row tight"><button class="btn sm" data-create="1">Criar exercício novo</button>${has ? `<button class="btn sm ${this._hwConfirm ? 'danger' : ''}" data-hwnew="1">${this._hwConfirm ? 'Tens a certeza? Limpar tudo' : 'Nova aula (limpar)'}</button>` : ''}</div>
+      <div class="hint small">Os exercícios daqui entram no plano de hoje, no bloco Trabalho de casa. Dentro de cada lição também há o botão 📌 TPC.</div>
+    </div>`;
   }
 
   challengeCard() {
@@ -238,7 +284,7 @@ export class Plan {
       return `<section class="cat">
         <div class="cat-head"><h2>${esc(cat.name)}</h2><span class="sub">${esc(cat.desc)}</span>${mine ? '' : `<span class="cat-count">${done}/${list.length}</span>`}</div>
         ${mine ? '' : `<div class="progress"><div style="width:${(done / list.length) * 100}%"></div></div>`}
-        <div class="lesson-cards">${cat.id === 'read' ? '<button class="lcard gen" data-gen="sight"><div class="lc-plus">🎲</div><div class="lc-title">Leitura à primeira vista</div><div class="sub">Padrões novos sempre que quiseres, em 5 níveis</div></button>' : ''}${cat.id === 'fill' ? '<button class="lcard gen" data-gen="fill"><div class="lc-plus">🎲</div><div class="lc-title">Treino de fills</div><div class="sub">Groove + espaço livre para inventares o teu fill</div></button>' : ''}${mine ? '<button class="lcard create" data-create="1"><div class="lc-plus">+</div><div class="lc-title">Criar exercício</div><div class="sub">Escreve um groove ou o trabalho de casa do professor</div></button>' : ''}${list.map((l, i) => {
+        <div class="lesson-cards">${cat.id === 'read' ? '<button class="lcard gen" data-gen="sight"><div class="lc-plus">🎲</div><div class="lc-title">Leitura à primeira vista</div><div class="sub">Padrões novos sempre que quiseres, em 5 níveis</div></button>' : ''}${cat.id === 'groove' ? '<button class="lcard gen" data-gen="ear"><div class="lc-plus">👂</div><div class="lc-title">Copia o que ouves</div><div class="sub">A app toca um padrão e tu repetes de ouvido</div></button>' : ''}${cat.id === 'rud' ? '<button class="lcard gen" data-gen="speed"><div class="lc-plus">⚡</div><div class="lc-title">Teste de velocidade</div><div class="sub">Até onde consegues tocar limpo? Guarda o recorde</div></button>' : ''}${cat.id === 'fill' ? '<button class="lcard gen" data-gen="fill"><div class="lc-plus">🎲</div><div class="lc-title">Treino de fills</div><div class="sub">Groove + espaço livre para inventares o teu fill</div></button>' : ''}${mine ? '<button class="lcard create" data-create="1"><div class="lc-plus">+</div><div class="lc-title">Criar exercício</div><div class="sub">Escreve um groove ou o trabalho de casa do professor</div></button>' : ''}${list.map((l, i) => {
           const r = recs[l.id];
           const cls = r?.mastered ? 'mastered' : r?.completed ? 'completed' : next && next.id === l.id ? 'next' : '';
           return `<button class="lcard ${cls}" data-lesson="${l.id}">
@@ -254,6 +300,14 @@ export class Plan {
 
   onClick(e) {
     if (e.target.closest('[data-create]')) return this.ctx.openEditor?.();
+    const hd = e.target.closest('[data-hwdel]');
+    if (hd) { const hw = this.hw(); this.ctx.store.homework = { ...hw, lessons: hw.lessons.filter(x => x !== hd.dataset.hwdel) }; return this.renderToday(); }
+    if (e.target.closest('[data-hwnew]')) {
+      if (!this._hwConfirm) { this._hwConfirm = true; this.renderToday(); setTimeout(() => { if (this._hwConfirm) { this._hwConfirm = false; this.renderToday(); } }, 4000); return; }
+      this._hwConfirm = false;
+      this.ctx.store.homework = { date: new Date().toISOString(), notes: '', lessons: [] };
+      return this.renderToday();
+    }
     const gb = e.target.closest('[data-gen]');
     if (gb) return this.ctx.openGen?.(gb.dataset.gen);
     const su = e.target.closest('[data-setup]');
@@ -268,7 +322,7 @@ export class Plan {
     if (!bb) return;
     const b = this.blocks().find(x => x.id === bb.dataset.block);
     if (!b) return;
-    if (b.kind === 'lesson' && b.lesson) this.ctx.openLesson(b.lesson.id);
+    if ((b.kind === 'lesson' || b.kind === 'hw') && b.lesson) this.ctx.openLesson(b.lesson.id);
     else if (b.kind === 'song') this.ctx.openSongs();
     else if (b.kind === 'metro') this.ctx.openMetroGap();
   }

@@ -7,14 +7,15 @@ import { store, players, save, dayKey, addPracticeSeconds, addSession, streak, e
 import { LessonPlayer } from './lesson-player.js';
 import { Plan } from './plan.js';
 import { Songs, sparkline } from './songs.js';
-import { genSight, genFill } from './generators.js';
+import { genSight, genFill, genEar, genSpeed, SPEED_KINDS } from './generators.js';
+import { limbCardHtml } from './insights.js';
 import { LESSONS, LESSON, CATEGORIES, setCustom } from './lessons-data.js';
 import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 import { bindGuides } from './guide.js';
 import { cloud, cloudConfigured } from './cloud.js';
 
-const VERSION = '2026.12.23b';
+const VERSION = '2026.12.23c';
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
@@ -817,6 +818,15 @@ function renderProgress() {
   });
   $('songProg').innerHTML = songRows.join('') || '<div class="hint">Ainda não há sessões com músicas a 100% da velocidade.</div>';
 
+  $('limbCard').innerHTML = limbCardHtml(store.sessions);
+  const sp = store.speedTests || {};
+  const spRows = SPEED_KINDS.filter(k => sp[k.v]?.length).map(k => {
+    const v = sp[k.v].map(x => x.bpm);
+    return `<div class="sp-row speed"><div class="sp-title">${esc(k.name)}<div class="sub small">${v.length} ${v.length === 1 ? 'teste' : 'testes'} · último ${new Date(sp[k.v][v.length - 1].date).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' })}</div></div>
+      ${sparkline(v.slice(-20), 120, 32, false)}<div class="sp-num"><b>${Math.max(...v)}</b><div class="sub small">BPM recorde</div></div></div>`;
+  });
+  $('speedCard').innerHTML = (spRows.join('') || '<div class="hint">Ainda não fizeste testes de velocidade.</div>') + '<div class="hint small">Em Lições → Rudimentos → ⚡ Teste de velocidade. Repete uma vez por semana.</div>';
+
   const subShort = { 1: '1/4', 2: '1/8', 3: 'Terc.', 4: '1/16', 6: '1/6' };
   const rows = (store.sessions || []).slice(0, 50).map(s => {
     const d = new Date(s.date);
@@ -846,7 +856,7 @@ const lessonPlayer = new LessonPlayer({
       const nb = plan.nextBlock();
       lessonPlayer.close();
       if (!nb) return showTab('today');
-      if (nb.kind === 'lesson' && nb.lesson) return openLesson(nb.lesson.id);
+      if ((nb.kind === 'lesson' || nb.kind === 'hw') && nb.lesson) return openLesson(nb.lesson.id);
       if (nb.kind === 'song') return showTab('songs');
       return openMetroGap();
     }
@@ -867,7 +877,12 @@ const plan = new Plan({
   openEditor: () => openEditor(),
   openGen: (kind) => {
     const lv = (store.genOpts || {})[kind];
-    const L = kind === 'sight' ? genSight(lv || 1) : genFill(lv || 2);
+    let L;
+    if (kind === 'speed') {
+      const k = lv || 1, hist = (store.speedTests || {})[k] || [];
+      const best = hist.length ? Math.max(...hist.map(x => x.bpm)) : 0;
+      L = genSpeed(k, best ? Math.max(50, Math.round((best - 20) / 5) * 5) : 60);
+    } else L = kind === 'sight' ? genSight(lv || 1) : kind === 'ear' ? genEar(lv || 1) : genFill(lv || 2);
     openLesson(L.id);
   },
 }, $('todayHost'), $('libHost'));
@@ -875,6 +890,7 @@ const songs = new Songs({
   ...ctx,
   onPractice: (sec) => plan.addTime('song', null, sec),
   // compassos difíceis de uma música → exercício em "Os meus exercícios"
+  openLesson: (id) => openLesson(id),
   createExercise: (L) => { store.custom = [...(store.custom || []), L]; setCustom(store.custom); openLesson(L.id); },
 }, $('songsHost'));
 

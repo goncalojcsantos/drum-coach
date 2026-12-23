@@ -38,10 +38,10 @@ function fillBeats(r, beats) {
   return t;
 }
 
-export function genSight(level = 1, seed = Date.now()) {
+export function genSight(level = 1, seed = Date.now(), bars = 2) {
   const r = rng(seed);
   const lv = SIGHT_LEVELS.find(x => x.v === level) || SIGHT_LEVELS[0];
-  const bars = 2, beats = 4, sub = level === 1 ? 2 : 4, steps = bars * beats * sub;
+  const beats = 4, sub = level === 1 ? 2 : 4, steps = bars * beats * sub;
   let tracks = {}, bpm = [60, 90];
   if (level <= 2) {
     const sn = [];
@@ -64,7 +64,7 @@ export function genSight(level = 1, seed = Date.now()) {
     tracks = { hh: hh.join(''), sn: sn.join(''), bd: bd.join('') };
     if (level === 5) {
       // os 2 últimos tempos do 2.º compasso viram fill
-      const f = fillBeats(r, 2), from = 16 + 8;
+      const f = fillBeats(r, 2), from = (bars - 1) * 16 + 8;
       for (const k of ['hh', 'sn', 'bd']) for (let i = from; i < steps; i++) tracks[k] = tracks[k].slice(0, i) + '-' + tracks[k].slice(i + 1);
       for (const k of ['t1', 't2', 't3']) tracks[k] = '-'.repeat(steps);
       for (const k of ['sn', 't1', 't2', 't3']) for (let i = 0; i < 8; i++) if (f[k][i] === 'x') tracks[k] = tracks[k].slice(0, from + i) + 'x' + tracks[k].slice(from + i + 1);
@@ -111,7 +111,41 @@ export function genFill(beats = 2, seed = Date.now()) {
   return L;
 }
 
+// Copia o que ouves: a app toca o padrão (sem o mostrar) e tu repetes. Mesmos níveis da leitura.
+export function genEar(level = 1, seed = Date.now()) {
+  const base = genSight(level, seed, level === 5 ? 2 : 1);
+  const L = {
+    ...base, id: 'gen-ear', cat: 'groove', gen: 'ear', ear: true, title: 'Copia o que ouves',
+    desc: `${(SIGHT_LEVELS.find(x => x.v === level) || SIGHT_LEVELS[0]).name}. A app toca o padrão uma vez (ouve!) e a seguir repetes tu. A pauta só aparece no fim.`,
+    bpm: [Math.max(60, base.bpm[0]), base.bpm[1]],
+  };
+  LESSON[L.id] = L;
+  return L;
+}
+
+// Testes de velocidade: o andamento sobe 5 BPM sempre que passas (≥ 85%); duas falhas seguidas e acaba.
+export const SPEED_KINDS = [
+  { v: 1, name: 'Toques simples (DEDE)', tracks: { sn: 'xxxxxxxxxxxxxxxx' }, stick: 'RL', sub: 4 },
+  { v: 2, name: 'Toques duplos (DDEE)', tracks: { sn: 'xxxxxxxxxxxxxxxx' }, stick: 'RRLL', sub: 4 },
+  { v: 3, name: 'Paradiddle (DEDD EDEE)', tracks: { sn: 'xxxxxxxxxxxxxxxx' }, stick: 'RLRRLRLL', sub: 4 },
+  { v: 4, name: 'Bombo em colcheias', tracks: { hh: 'x-x-x-x-', bd: 'xxxxxxxx' }, sub: 2 },
+];
+export function genSpeed(kind = 1, startBpm = 60) {
+  const k = SPEED_KINDS.find(x => x.v === kind) || SPEED_KINDS[0];
+  const tracks = {};
+  for (const [t, p] of Object.entries(k.tracks)) tracks[t] = p + ' ' + p;   // 2 compassos por volta
+  const L = {
+    id: 'gen-speed', cat: 'rud', gen: 'speed', speed: true, level: k.v, title: 'Teste de velocidade',
+    desc: `${k.name}. Começa devagar e sobe 5 BPM a cada 2 compassos certos (85% ou mais). Duas falhas seguidas e o teste acaba: fica o andamento mais alto que tocaste limpo.`,
+    sig: 4, sub: k.sub, bars: 2, bpm: [startBpm, startBpm + 60], tracks, ...(k.stick ? { stick: k.stick } : {}),
+  };
+  LESSON[L.id] = L;
+  return L;
+}
+
 export function regen(L, level) {
+  if (L.gen === 'ear') return genEar(level ?? L.level);
+  if (L.gen === 'speed') return genSpeed(level ?? L.level, L.bpm[0]);
   if (L.gen === 'sight') return genSight(level ?? L.level);
   if (L.gen === 'fill') return genFill(level ?? L.level);
   return L;

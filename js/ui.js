@@ -93,3 +93,13 @@ export class FeedbackPanel {
 
 // Grupos de pads equivalentes para avaliar lições (aro conta como tarola, hi-hat aberto/fechado juntos)
 export const PAD_GROUP = { snare: 'sn', rim: 'sn', hhClosed: 'hh', hhOpen: 'hh', hhPedal: 'hp', kick: 'bd', tom1: 't1', tom2: 't2', tom3: 't3', crash: 'cr', ride: 'rd' };
+
+// Pequeno gráfico de linha (SVG). pct: valores em percentagem (0–100)
+export function sparkline(vals, w = 160, h = 36, pct = true) {
+  if (vals.length < 2) return '';
+  const pad = pct ? 5 : Math.max(2, (Math.max(...vals) - Math.min(...vals)) * 0.1);
+  const lo = pct ? Math.max(0, Math.min(...vals) - pad) : Math.min(...vals) - pad, hi = pct ? Math.min(100, Math.max(...vals) + pad) : Math.max(...vals) + pad, span = Math.max(pct ? 10 : 1, hi - lo);
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1) * (w - 6) + 3).toFixed(1)},${(h - 3 - (v - lo) / span * (h - 6)).toFixed(1)}`);
+  const last = pts[pts.length - 1].split(',');
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polyline points="${pts.join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="3" fill="currentColor"/></svg>`;
+}

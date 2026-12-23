@@ -1,25 +1,20 @@
 // Tocar com músicas do YouTube: biblioteca, sincronização por toques, loop A-B, velocidade e avaliação do tempo.
 
 import { judge, SessionStats, coachTip } from './timing.js';
-import { FeedbackPanel, fmtMs, fmtDur, esc, diffSegHtml } from './ui.js';
+import { FeedbackPanel, fmtMs, fmtDur, esc, diffSegHtml, sparkline } from './ui.js';
+export { sparkline };
 import { ChartPanel } from './chart-ui.js';
 import { READY } from './ready-songs.js';
 import { importEncore } from './encore.js';
 import { YOUTUBE } from './cloud-config.js';
 import { pickLevel, LEVEL_NAME } from './chart.js';
 import { playersData } from './storage.js';
+import { LimbTiming, limbTip, weakSection, mainGrooveBar, secBase } from './insights.js';
 
 const starsFor = (acc) => acc >= 93 ? 3 : acc >= 80 ? 2 : acc >= 60 ? 1 : 0;
 const STAR = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
 
 // Pequeno gráfico de linha (SVG) com a precisão ao longo das sessões
-export function sparkline(vals, w = 160, h = 36) {
-  if (vals.length < 2) return '';
-  const lo = Math.max(0, Math.min(...vals) - 5), hi = Math.min(100, Math.max(...vals) + 5), span = Math.max(10, hi - lo);
-  const pts = vals.map((v, i) => `${(i / (vals.length - 1) * (w - 6) + 3).toFixed(1)},${(h - 3 - (v - lo) / span * (h - 6)).toFixed(1)}`);
-  const last = pts[pts.length - 1].split(',');
-  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polyline points="${pts.join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="3" fill="currentColor"/></svg>`;
-}
 
 const RATES = [0.5, 0.75, 0.9, 1];
 
@@ -141,6 +136,7 @@ export class Songs {
               <button class="btn" data-a="back5">−5 s</button>
               <button class="btn primary xl" data-a="play">▶</button>
               <button class="btn" data-a="fwd5">+5 s</button>
+              <button class="btn learn-btn" data-a="learn" title="Percurso passo a passo para aprender esta música">🎯 Aprender</button>
               <button class="btn concert-btn" data-a="concert" title="A música toda, do início, a 100%, sem loops nem pausas. No fim: pontuação e tabela dos jogadores.">🎤 Concerto</button>
               <div class="time" data-r="time">0:00 / 0:00</div>
               <div class="seg rates" data-r="rates">${RATES.map(r => `<button data-v="${r}">${Math.round(r * 100)}%</button>`).join('')}</div>
@@ -152,6 +148,7 @@ export class Songs {
               <button class="btn" data-a="loopB">B</button>
               <button class="btn" data-a="loopClear">Sem loop</button>
               <label class="mini">Velocidade <select data-r="ramp"><option value="off">fixa</option><option value="smart">sobe quando acertas ≥ 90%</option><option value="each">sobe a cada volta</option></select></label>
+              <label class="mini" title="A música fica em silêncio alguns compassos: continua a tocar e vê se ainda estás no tempo quando ela volta">Música some <select data-r="drop"><option value="0">nunca</option><option value="2">2 em cada 8 compassos</option><option value="4">4 em cada 8 compassos</option></select></label>
               <span class="sub" data-r="loopInfo">Marca o início (A) e o fim (B) da parte que queres repetir.</span>
             </div>
             <div class="row sc-sync">
@@ -166,6 +163,7 @@ export class Songs {
             </div>
             <div class="sync-msg" data-r="syncMsg"></div>
           </div>
+          <div class="card learn-card hidden" data-r="learn"></div>
           <div class="card chart-card hidden" data-r="chartCard"></div>
         </div>
       </div>
@@ -213,6 +211,8 @@ export class Songs {
       if (v >= 40 && v <= 240) { this.song.bpm = v; this.saveSongs(); this.renderSync(); }
     });
     this.r.click.addEventListener('change', () => { this.verifyClick = this.r.click.checked; this.lastClickK = null; });
+    this.r.drop.addEventListener('change', () => { if (this.song) { this.song.drop = +this.r.drop.value; this.saveSongs(); if (!this.song.drop) this.dropEnd(true); } });
+    this.r.learn.addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) this.learnAction(b.dataset.p, b.dataset.i); });
     this.r.ramp.addEventListener('change', () => { if (this.song) { this.song.ramp = this.r.ramp.value; this.saveSongs(); } });
     this.r.after.addEventListener('click', (e) => this.afterAction(e.target.closest('[data-w]')?.dataset.w));
     this.r.concertRes.addEventListener('click', (e) => { const b = e.target.closest('[data-cr]'); if (!b) return; this.r.concertRes.classList.add('hidden'); if (b.dataset.cr === 'again') this.startConcert(); });
@@ -394,6 +394,9 @@ export class Songs {
     this.fb.clear();
     this.fb.message('Pronto');
     this.r.ramp.value = s.ramp || 'off';
+    this.r.drop.value = String(s.drop || 0);
+    this.dropEnd(true); this.dropLog = [];
+    this.renderLearn();
     this.lastRec = null; this.rec = null; this.lastWeak = null; this.replaying = false; this.concert = null;
     this.renderAfter();
     try {
@@ -518,6 +521,12 @@ export class Songs {
     const p = this.player, s = this.song;
     if (a === 'add') return this.add();
     if (a === 'ytsearch') return this.ytSearch();
+    if (a === 'learn' && this.song) {
+      this.song.learnOpen = !this.song.learnOpen; this.saveSongs(); this.renderLearn();
+      if (this.song.learnOpen && document.body.classList.contains('tv')) this.setTv(false);
+      if (this.song.learnOpen && !this.chartPanel.synced) this.fb.message(this.chartPanel.chart ? 'Sincroniza primeiro a pauta com o vídeo' : 'Junta primeiro a pauta da bateria', 'off');
+      return;
+    }
     if (a === 'toLib') return this.showLibrary();
     if (a === 'tv') return this.setTv(!document.body.classList.contains('tv'));
     if (!p || !s || !p.getCurrentTime) return;
@@ -619,6 +628,7 @@ export class Songs {
     const j0 = Math.round(pos);
     const offMs = ((pos - j0) / (this.song.grid || 2)) * (60 / this.song.bpm) * 1000 / this.clock.rate;
     const j = judge(offMs, this.ctx.store.difficulty);
+    (this.limbT ||= new LimbTiming()).add(hit.pad, offMs);
     this.recHit(v, hit, j.grade);
     this.stats.add({ offset: offMs, grade: j.grade, points: j.points, pad: hit.pad, velocity: hit.velocity, muted: false });
     this.fb.show(j, offMs);
@@ -644,6 +654,12 @@ export class Songs {
       rec.rate = this.song.rate || 1;
       if (this.chartPanel.chart?.level) rec.level = this.chartPanel.chart.level;
       if (this.concert) rec.concert = true;
+      const limbs = cs?.limbs || this.limbT?.result();
+      if (limbs) rec.limbs = limbs;
+      const wholeSong = this.song.loopA == null && cs && this.chartPanel.chart && cs.notes >= this.chartPanel.chart.notes.length * 0.8;
+      if (cs?.secs && (this.song.rate || 1) === 1 && this.song.loopA == null) rec.secs = cs.secs;
+      if (this.dropLog?.length) rec.drop = Math.round(this.dropLog.reduce((a, b) => a + b, 0) / this.dropLog.length);
+      if (wholeSong) this.markPath('full', null, rec.accuracy);
       this.lastWeak = cs?.weak && cs.weak.acc < 75 ? cs.weak : null;
       this.lastHh = cs?.hh;
       this.ctx.addSession(rec);
@@ -656,11 +672,128 @@ export class Songs {
       this.r.tip.textContent = cs
         ? `Sessão guardada: ${rec.accuracy}% · acertaste ${cs.hit} de ${cs.notes} notas da pauta${cs.extras ? `, ${cs.extras} a mais` : ''}. Desvio médio ${fmtMs(rec.mean)}.`
         : `Sessão guardada: ${rec.accuracy}% de precisão, desvio médio ${fmtMs(rec.mean)}. ${coachTip(s)}`;
+      if (rec.drop != null) this.r.tip.textContent += ` Nos compassos sem música: ${rec.drop}%.`;
+      const lt = limbTip(limbs);
+      if (lt) this.r.tip.textContent += ' ' + lt;
       if (this.lastHh != null && this.lastHh < 85) this.r.tip.textContent += ` Hi-hat aberto/fechado como na pauta: ${this.lastHh}% (vê o pedal).`;
       this.renderLibrary();
       this.renderAfter();
     }
     this.stats.reset();
+    this.limbT = new LimbTiming();
+    this.dropLog = [];
+  }
+
+  // ------------------------------------------------------------ "Música some": silêncio de alguns compassos
+  dropFrame(v) {
+    const s = this.song, n = +(s.drop || 0), cp = this.chartPanel;
+    let bar = null;
+    if (cp.synced && cp.curBar != null) bar = cp.curBar;
+    else if (this.synced && s.bpm) bar = Math.floor(this.gridPos(v) / (s.beats || 4));
+    const want = n > 0 && !this.concert && bar != null && bar >= 2 && (bar % 8) >= 8 - n;
+    if (want && !this.dropped) {
+      this.player.mute?.();
+      this.dropped = { from: bar };
+      this.fb.message('SOZINHO! Mantém o tempo', 'good');
+    } else if (!want && this.dropped) this.dropEnd(false, bar);
+  }
+  dropEnd(silent, bar) {
+    const d = this.dropped;
+    if (!d) return;
+    this.dropped = null;
+    this.player?.unMute?.();
+    if (silent) return;
+    let pts = 0, n = 0;
+    for (let b = d.from; b < (bar ?? d.from + 8); b++) { const r = this.chartPanel.barRes?.get(b); if (r) { pts += r.pts; n += r.n; } }
+    if (n >= 4) {
+      const acc = Math.round(pts / n);
+      (this.dropLog ||= []).push(acc);
+      this.fb.message(`Sem música: ${acc}%`, acc >= 85 ? 'perfect' : acc >= 60 ? 'good' : 'off');
+    } else this.fb.message('A música voltou');
+  }
+
+  // ------------------------------------------------------------ percurso "Aprender esta música"
+  pathOf() {
+    const st = this.ctx.store.songStats || {}, cur = st[this.song.id] || { best: 0, plays: 0 };
+    return { grooveId: null, secs: {}, full: {}, ...(cur.path || {}) };
+  }
+  savePath(p) {
+    const st = this.ctx.store.songStats || {}, cur = st[this.song.id] || { best: 0, plays: 0 };
+    cur.path = p; st[this.song.id] = cur; this.ctx.store.songStats = st;
+  }
+  // secções agrupadas pelo nome base (Refrão 1 / Refrão 2 → Refrão), com a primeira ocorrência
+  pathSections() {
+    const out = [], seen = new Map();
+    for (const x of this.chartPanel.chart ? this.chartPanel.sections() : []) {
+      const k = secBase(x.name);
+      if (seen.has(k)) { seen.get(k).all.push(x); continue; }
+      const g = { name: k, a: x.a, b: x.b, all: [x] };
+      seen.set(k, g); out.push(g);
+    }
+    return out;
+  }
+  markPath(kind, key, val) {
+    if (!this.song || !this.chartPanel.chart) return;
+    const p = this.pathOf();
+    if (kind === 'full') { const r = String(this.song.rate || 1); if (val >= 80 && !(p.full[r] >= val)) { p.full[r] = val; this.savePath(p); this.renderLearn(); } }
+    if (kind === 'sec' && !(p.secs[key] >= val)) { p.secs[key] = val; this.savePath(p); this.renderLearn(); }
+  }
+  renderLearn() {
+    const box = this.r.learn, s = this.song, cp = this.chartPanel;
+    if (!box) return;
+    const ok = s && s.learnOpen && cp.chart && cp.synced;
+    box.classList.toggle('hidden', !ok);
+    this.host.querySelector('[data-a="learn"]')?.classList.toggle('on', !!(s && s.learnOpen));
+    if (!ok) { if (s?.learnOpen && !cp.chart) box.classList.add('hidden'); return; }
+    const p = this.pathOf(), recs = this.ctx.store.lessons || {};
+    const gRec = p.grooveId ? recs[p.grooveId] : null;
+    const grooveDone = !!gRec?.completed;
+    const secs = this.pathSections();
+    const secsDone = secs.length && secs.every(x => (p.secs[x.name] || 0) >= 1);
+    const rates = (this.rates || RATES).filter(r => r >= 0.7);
+    const fullRates = [rates.find(r => r >= 0.75) ?? rates[0], rates.find(r => r >= 0.9 && r < 1), 1].filter((r, i, a) => r != null && a.indexOf(r) === i);
+    const fullDone = (p.full['1'] || 0) >= 80;
+    const step = (n, title, done, body) => `<li class="${done ? 'done' : ''}"><div class="p-num">${done ? '✓' : n}</div><div class="p-body"><b>${title}</b>${body}</div></li>`;
+    box.innerHTML = `<div class="row-between"><h2>🎯 Aprender esta música</h2><button class="btn sm ghost" data-p="close">Fechar</button></div>
+      <ol class="path">
+        ${step(1, 'O groove principal', grooveDone, `<div class="sub small">O ritmo que mais se repete na música, como exercício. Fica ✓ com 2 estrelas a 80% do andamento.</div>
+          <div class="row tight"><button class="btn sm ${grooveDone ? '' : 'primary'}" data-p="groove">${p.grooveId && (this.ctx.store.custom || []).some(l => l.id === p.grooveId) ? `Treinar o groove ${STAR(gRec?.stars || 0)}` : 'Criar exercício do groove'}</button></div>`)}
+        ${step(2, 'Cada parte, devagar', secsDone, `<div class="sub small">Toca numa parte: começa a 75% e sobe sozinho quando acertas 85%. Fica ✓ a 100%.</div>
+          <div class="p-secs">${secs.length ? secs.map((x, i) => { const r = p.secs[x.name] || 0; return `<button class="sec-btn ${r >= 1 ? 'lv2' : r > 0 ? 'lv1' : ''}" data-p="sec" data-i="${i}">${esc(x.name)}${r ? ` · ${Math.round(r * 100)}%` : ''}${r >= 1 ? ' ✓' : ''}</button>`; }).join('') : '<span class="sub small">Esta pauta não tem secções: usa o mapa da pauta para escolher compassos e o loop.</span>'}</div>`)}
+        ${step(3, 'A música toda', fullDone, `<div class="sub small">Do princípio ao fim, sem loop, com 80% ou mais. Sobe a velocidade.</div>
+          <div class="row tight">${fullRates.map(r => { const a = p.full[String(r)]; return `<button class="btn sm ${a ? 'ok' : ''}" data-p="full" data-i="${r}">${Math.round(r * 100)}%${a ? ` ✓ ${a}%` : ''}</button>`; }).join('')}</div>`)}
+      </ol>
+      ${grooveDone && secsDone && fullDone ? '<p class="tip">Música aprendida! Agora experimenta o 🎤 Concerto ou uma versão mais difícil da pauta.</p>' : ''}`;
+  }
+  learnAction(a, i) {
+    const s = this.song, cp = this.chartPanel;
+    if (!s || !cp.chart) return;
+    if (a === 'close') { s.learnOpen = false; this.saveSongs(); return this.renderLearn(); }
+    const p = this.pathOf();
+    if (a === 'groove') {
+      if (p.grooveId && (this.ctx.store.custom || []).some(l => l.id === p.grooveId)) return this.ctx.openLesson?.(p.grooveId);
+      const bar = mainGrooveBar(cp.chart);
+      if (bar == null) { this.fb.message('Não encontrei um groove nesta pauta', 'off'); return; }
+      const L = cp.barsToLesson(bar, bar, `${s.title.replace(/\s*\(.*\)$/, '')} · groove principal`);
+      L.desc = `O groove que mais se repete na música (compasso ${bar + 1}). Treina até 2 estrelas e volta à música.`;
+      p.grooveId = L.id; this.savePath(p);
+      return this.ctx.createExercise?.(L);
+    }
+    const setRate = (r) => { const av = this.rates || RATES; const x = av.filter(v => v <= r + 1e-6).pop() ?? av[0]; this.player.setPlaybackRate(x); s.rate = x; this.saveSongs(); this.syncSegs(); };
+    if (a === 'sec') {
+      const g = this.pathSections()[+i];
+      if (!g) return;
+      setRate(0.75); s.ramp = 'smart'; this.r.ramp.value = 'smart'; this.saveSongs();
+      cp.loopBars(g.a, g.b);
+      this.player.playVideo();
+      this.fb.message(`A treinar: ${g.name}`, 'perfect');
+    }
+    if (a === 'full') {
+      s.loopA = s.loopB = null; s.ramp = 'off'; this.r.ramp.value = 'off'; this.saveSongs(); this.renderLoop();
+      setRate(+i);
+      this.player.seekTo(0, true); this.player.playVideo();
+      this.fb.message(`A música toda a ${Math.round(+i * 100)}%`, 'perfect');
+    }
   }
 
   // ------------------------------------------------------------ depois de tocar: compassos difíceis, gravação, progresso
@@ -675,6 +808,9 @@ export class Songs {
     const w = this.lastWeak;
     if (w) parts.push(`<div class="weak-box"><b>Compassos difíceis: ${w.a + 1}${w.b > w.a ? '–' + (w.b + 1) : ''}</b> <span class="sub">(${w.acc}% nesta sessão)</span>
       <div class="row tight"><button class="btn sm primary" data-w="slow">Repetir devagar (75%)</button><button class="btn sm" data-w="exercise">Criar exercício</button></div></div>`);
+    const ws = this.chartPanel.chart ? weakSection(this.songSessions()) : null;
+    if (ws) parts.push(`<div class="weak-box"><b>Ponto fraco: ${esc(ws.name)}</b> <span class="sub">(média ${ws.avg}% nas últimas ${ws.n} sessões)</span>
+      <div class="row tight"><button class="btn sm primary" data-w="weaksec">Treinar esta parte</button></div></div>`);
     if (this.lastRec?.hits.length >= 6) parts.push(`<div class="row tight"><button class="btn sm" data-w="replay">${this.replaying ? '■ Parar' : '▶ Ouvir a minha gravação'}</button><span class="sub small">${this.lastRec.hits.length} notas · ${fmtDur(this.lastRec.v1 - this.lastRec.v0)}</span></div>`);
     const hist = this.songSessions().filter(x => (x.rate || 1) === 1 || x.bpmStart).slice(-14);
     if (hist.length >= 2) {
@@ -688,6 +824,18 @@ export class Songs {
     const s = this.song, cp = this.chartPanel, wk = this.lastWeak;
     if (!w || !s) return;
     if (w === 'replay') return this.replaying ? this.replayEnd() : this.replay();
+    if (w === 'weaksec') {
+      const ws = weakSection(this.songSessions()), list = cp.chart ? cp.sections() : [];
+      const sec = ws && list.find(x => x.name === ws.name);
+      if (!sec) return;
+      const r = (this.rates || RATES).filter(x => x <= 0.75).pop() || (this.rates || [1])[0];
+      this.player.setPlaybackRate(r); s.rate = r; s.ramp = 'smart'; this.r.ramp.value = 'smart';
+      this.saveSongs(); this.syncSegs();
+      cp.loopBars(sec.a, sec.b);
+      this.player.playVideo();
+      this.fb.message(`A treinar: ${sec.name}`, 'perfect');
+      return;
+    }
     if (!wk || !cp.chart) return;
     if (w === 'slow') {
       const r = (this.rates || RATES).filter(x => x <= 0.75).pop() || (this.rates || [1])[0];
@@ -836,7 +984,7 @@ export class Songs {
     const dur = this.player.getDuration?.() || 0;
     this.r.time.textContent = `${fmtDur(v)} / ${fmtDur(dur)}`;
     this.chartPanel.frame(now);
-    if (!this.clock.playing) { this.lastTick = now; return; }
+    if (!this.clock.playing) { this.lastTick = now; if (this.dropped) this.dropEnd(true); return; }
     if (this.replaying) { this.replayFrame(now, v); return; }
 
     // tempo de prática
@@ -850,6 +998,11 @@ export class Songs {
       this.lastClickK = null;
       // treino de velocidade no loop: sobe a cada volta, ou só quando a volta correu bem
       const mode = s.ramp || 'off', pass = this.chartPanel.passResult();
+      // percurso "Aprender": uma volta boa numa secção conta para essa secção (à velocidade atual)
+      const lr = this.chartPanel.loopRange;
+      if (lr && lr.loopA === s.loopA && pass && pass.n >= 4 && pass.acc >= 85) {
+        for (const g of this.pathSections()) if (g.all.some(x => x.a >= lr.a && x.b <= lr.b)) this.markPath('sec', g.name, s.rate || 1);
+      }
       if (mode !== 'off' && this.rates) {
         const cur = s.rate || 1;
         const up = this.rates.find(r => r > cur + 1e-6), down = [...this.rates].reverse().find(r => r < cur - 1e-6);
@@ -866,6 +1019,7 @@ export class Songs {
       return;
     }
 
+    if (!this.syncing) this.dropFrame(v);
     if (!this.synced || this.syncing) return;
     const beat = 60 / s.bpm, beats = s.beats || 4;
     const pos = this.gridPos(v);

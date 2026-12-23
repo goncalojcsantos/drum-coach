@@ -6,6 +6,7 @@ import { Highway, assignHands } from './highway.js';
 import { judge, diffSpec } from './timing.js';
 import { esc } from './ui.js';
 import { searchEncore, importEncore, fmtLen } from './encore.js';
+import { LimbTiming } from './insights.js';
 
 
 export class ChartPanel {
@@ -17,7 +18,7 @@ export class ChartPanel {
     this.view = 'both';
     this.listen = false;
     this.resetRun();
-    this.hhN = 0; this.hhWrong = 0; this.barRes = new Map();
+    this.hhN = 0; this.hhWrong = 0; this.barRes = new Map(); this.limb = new LimbTiming();
     host.addEventListener('click', (e) => {
       const a = e.target.closest('[data-c]')?.dataset.c;
       if (a) this.action(a, e.target.closest('[data-c]'));
@@ -91,6 +92,7 @@ export class ChartPanel {
   }
 
   renderSections() {
+    setTimeout(() => this.s.renderLearn?.(), 0);
     const box = this.r?.secs;
     if (!box) return;
     const list = this.sections();
@@ -107,6 +109,7 @@ export class ChartPanel {
     const barStartV = (i) => videoOf(sy, ch.secOf(ch.bars[i].tick)) + nudge;
     const beatV = (i) => videoOf(sy, ch.secOf(ch.bars[i].tick + ch.ppq * 4 / ch.bars[i].den)) + nudge - barStartV(i);
     s.loopA = Math.max(0, barStartV(a) - beatV(a));
+    this.loopRange = { a, b, loopA: s.loopA };   // para o percurso "Aprender": que compassos estão em loop
     s.loopB = b + 1 < ch.bars.length ? barStartV(b + 1) : barStartV(b) + (barStartV(b) - barStartV(Math.max(0, b - 1)));
     this.s.saveSongs();
     this.s.renderLoop();
@@ -555,6 +558,7 @@ export class ChartPanel {
     this.points += j.points; this.judged++; this.hitsOk++;
     this.pass.pts += j.points; this.pass.n++;
     this.addBar(notes[best].bar, j.points);
+    this.limb.add(hit.pad, offMs);
     // hi-hat aberto/fechado como na pauta (o módulo decide pela posição do pedal)
     const want = notes[best].pad;
     const hhCheck = (want === 'hhOpen' || want === 'hhClosed') && (hit.pad === 'hhOpen' || hit.pad === 'hhClosed');
@@ -599,14 +603,26 @@ export class ChartPanel {
     this.scoreText = tot ? `${Math.round(this.points / tot)}% · ${this.hitsOk}/${tot} notas${this.extras ? ` · ${this.extras} a mais` : ''}` : '';
   }
 
-  resetCounts() { this.points = 0; this.judged = 0; this.misses = 0; this.extras = 0; this.hitsOk = 0; this.scoreText = ''; this.startV = null; this.hhN = 0; this.hhWrong = 0; this.barRes = new Map(); this.resetPass(); }
+  resetCounts() { this.points = 0; this.judged = 0; this.misses = 0; this.extras = 0; this.hitsOk = 0; this.scoreText = ''; this.startV = null; this.hhN = 0; this.hhWrong = 0; this.barRes = new Map(); this.limb = new LimbTiming(); this.resetPass(); }
 
   // resumo para a sessão guardada
   summary() {
     const tot = this.judged + this.misses;
     if (!this.active || tot < 16) return null;
     return { accuracy: Math.round(this.points / tot), notes: tot, hit: this.hitsOk, misses: this.misses, extras: this.extras,
-      weak: this.weakBars(), hh: this.hhN >= 8 ? Math.round((1 - this.hhWrong / this.hhN) * 100) : null };
+      weak: this.weakBars(), hh: this.hhN >= 8 ? Math.round((1 - this.hhWrong / this.hhN) * 100) : null,
+      limbs: this.limb.result(), secs: this.sectionAcc() };
+  }
+
+  // precisão de cada secção nesta sessão: [{ name, acc }] (só secções tocadas, com ≥ 6 notas)
+  sectionAcc() {
+    const out = [];
+    for (const x of this.chart ? this.sections() : []) {
+      let pts = 0, n = 0;
+      for (let b = x.a; b <= x.b; b++) { const r = this.barRes.get(b); if (r) { pts += r.pts; n += r.n; } }
+      if (n >= 6) out.push({ name: x.name, acc: Math.round(pts / n) });
+    }
+    return out.length ? out : null;
   }
 
   // ------------------------------------------------------------ ciclo (chamado pelo Songs.frame)
@@ -629,8 +645,9 @@ export class ChartPanel {
     const nudge = (this.song.chartNudge || 0) / 1000;
     const c = chartOf(this.song.chartSync, v - nudge);
     this.drawPage(c);
+    this.curBar = c != null ? this.chart.barAt(this.chart.tickOf(Math.max(0, c))) : null;
     if (this.secList?.length && c != null) {
-      const bar = this.chart.barAt(this.chart.tickOf(Math.max(0, c)));
+      const bar = this.curBar;
       const i = this.secList.findIndex(x => bar >= x.a && bar <= x.b);
       if (i !== this.curSec) { this.curSec = i; this.r.secs.querySelectorAll('[data-sec]').forEach(b => b.classList.toggle('cur', +b.dataset.sec === i)); }
     }

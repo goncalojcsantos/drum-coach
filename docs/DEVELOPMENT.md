@@ -45,6 +45,8 @@ Test changes on the real device when you can. Desktop Chrome supports Web MIDI a
 
 **Generated lessons** (`generators.js`). Sight-reading (5 levels) and the fill trainer are built from a seed each time ("Novo padrão") and registered as `LESSON['gen-sight']` / `LESSON['gen-fill']`, outside the numbered lesson list. A lesson with `free: [fromStep, toStep]` has a free zone: hits there aren't extras, they're judged only against the 16th-note grid.
 
+**Insights** (`insights.js`). Per-limb timing (`LimbTiming`, saved as `limbs` on sessions), weak sections across sessions (sessions store `secs`), and `mainGrooveBar()` for the "Aprender" path (progress in `songStats[id].path`). Ear training (`lesson.ear`: each round is a listen pass played by the app, then a judged pass) and speed tests (`lesson.speed`: +5 BPM per passed round, stops after two fails, history in `speedTests`) are generated lessons too. Homework lives in `store.homework` and adds a `hw` block to the daily plan.
+
 **Drum module** (`input.js`, `audio.js`). Besides note-on, the app reads CC4 (hi-hat pedal openness: Kit gauge, open/closed checks in songs) and polyphonic aftertouch (cymbal chokes). It can also send MIDI back to the module (click or chart drums with the kit's own sounds, Program Change for kit selection) with echo suppression. These are optional and untested on some modules: keep the iPad audio as the default.
 
 **Offline** (`sw.js`). Network-first service worker for the app's own files, so it still opens without internet. YouTube and chart downloads need a connection. Add new `js/*.js` files to its `SHELL` list.
