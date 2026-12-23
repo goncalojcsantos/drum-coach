@@ -9,13 +9,20 @@ import { Plan } from './plan.js';
 import { Songs, sparkline } from './songs.js';
 import { genSight, genFill, genEar, genSpeed, SPEED_KINDS } from './generators.js';
 import { limbCardHtml } from './insights.js';
+import { PadControl } from './pad-control.js';
+import { runTour } from './tour.js';
+import { lessonLink, parseLesson } from './share.js';
 import { LESSONS, LESSON, CATEGORIES, setCustom } from './lessons-data.js';
 import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 import { bindGuides } from './guide.js';
 import { cloud, cloudConfigured } from './cloud.js';
 
-const VERSION = '2026.12.23d';
+// últimos erros de JavaScript (vão no registo de problemas ⚑)
+const errRing = [];
+window.addEventListener('error', (e) => { errRing.push(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}`); if (errRing.length > 10) errRing.shift(); });
+window.addEventListener('unhandledrejection', (e) => { errRing.push('promise: ' + String(e.reason?.message || e.reason).slice(0, 200)); if (errRing.length > 10) errRing.shift(); });
+const VERSION = '2026.12.23e';
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
@@ -65,6 +72,7 @@ function applySettings() {
   Object.assign(metro, { bpm: m.bpm, beats: m.beats, sub: m.sub, accent: m.accent, subClick: m.subClick, countIn: m.countIn });
   metro.gap = { enabled: m.gap, play: m.gapPlay, mute: m.gapMute };
   metro.trainer = { enabled: m.trainer, step: m.trStep, every: m.trEvery, target: m.trTarget };
+  metro.backing = { style: m.backing || 0, fill: !!m.backFill };
 }
 input.enableKeyboard();
 // O iPad pode suspender o áudio (ex.: app em segundo plano): qualquer toque volta a ativá-lo.
@@ -95,6 +103,8 @@ async function choosePlayer(id) {
   audio.ensure();                       // desbloqueia o áudio (requer toque)
   $('startOverlay').classList.add('hidden');
   onPlayerChanged();
+  if (!store.tourDone) runTour($('tourOverlay'), { onDone: () => { store.tourDone = true; } });
+  importFromHash();
   if (!started) {
     started = true;
     if (input.midiSupported) await input.connect();
@@ -122,6 +132,7 @@ if (!input.midiSupported) {
 
 function onPlayerChanged() {
   stats.reset();
+  applySimple();
   setCustom(store.custom);
   applySettings();
   refreshPracticeControls();
@@ -196,6 +207,7 @@ $('connectBtn').addEventListener('click', () => { audio.ensure(); input.connect(
 let lastHitAt = 0;
 const laneHits = [];   // para a vista de pistas
 const dyn = {};        // pad → últimas velocities
+const padCtl = new PadControl();   // comandos na bateria (ver pad-control.js)
 
 input.onHit((hit) => {
   // Som no modo de teste (o módulo real faz o seu próprio som)
@@ -211,6 +223,7 @@ input.onHit((hit) => {
   if (dynVisible()) renderDynamics();
 
   if (calib.active) return calibHit(hit);
+  if (!wiz.active && !songs.syncing && !songs.chartPanel?.aligning) padCtl.feed(hit, somethingPlaying());
 
   const t = hit.time - store.calibMs;
   let grade = null;
@@ -254,6 +267,8 @@ function initPracticeControls() {
   bindCheck('optCountIn', 'countIn', (v) => metro.countIn = v);
   bindCheck('optGap', 'gap', (v) => metro.gap.enabled = v);
   bindCheck('optTrainer', 'trainer', (v) => metro.trainer.enabled = v);
+  segSetters.backing = segment($('segBacking'), (v) => { metro.backing.style = v; store.metro.backing = v; save(); });
+  bindCheck('optBackFill', 'backFill', (v) => metro.backing.fill = v);
   bindSelect('gapPlay', 'gapPlay', (v) => metro.gap.play = v);
   bindSelect('gapMute', 'gapMute', (v) => metro.gap.mute = v);
   bindSelect('trStep', 'trStep', (v) => metro.trainer.step = v);
@@ -277,7 +292,8 @@ function refreshPracticeControls() {
   setBpm(m.bpm);
   segSetters.beats(m.beats);
   segSetters.sub(m.sub);
-  const checks = { optAccent: 'accent', optSubClick: 'subClick', optCountIn: 'countIn', optGap: 'gap', optTrainer: 'trainer' };
+  segSetters.backing(m.backing || 0);
+  const checks = { optAccent: 'accent', optSubClick: 'subClick', optCountIn: 'countIn', optGap: 'gap', optTrainer: 'trainer', optBackFill: 'backFill' };
   for (const [id, k] of Object.entries(checks)) $(id).checked = !!m[k];
   const sels = { gapPlay: 'gapPlay', gapMute: 'gapMute', trStep: 'trStep', trEvery: 'trEvery', trTarget: 'trTarget' };
   for (const [id, k] of Object.entries(sels)) $(id).value = m[k];
@@ -1042,3 +1058,125 @@ if (new URLSearchParams(location.search).has('debug')) window.__dc = { audio, in
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker:', err));
 }
+
+// ---------------------------------------------------------------- comandos na bateria
+function somethingPlaying() {
+  if (currentTab === 'practice') return metro.running;
+  if (currentTab === 'lessons') return !!lessonPlayer.running;
+  if (currentTab === 'songs') return !!songs.clock?.playing;
+  return false;
+}
+let toastT;
+function padToast(txt) {
+  const el = $('padToast');
+  el.textContent = txt; el.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1600);
+}
+padCtl.onAction = (a) => {
+  if (currentTab === 'practice') {
+    if (a === 'start' && !metro.running) { startSession(); padToast('🥁 A começar'); }
+    if (a === 'stop' && metro.running) { stopSession(); padToast('■ Parado'); }
+  } else if (currentTab === 'lessons' && lessonPlayer.active) {
+    if (a === 'start' && !lessonPlayer.running) { lessonPlayer.hideResults(); lessonPlayer.start(); padToast('🥁 A começar'); }
+    if (a === 'stop' && lessonPlayer.running) { lessonPlayer.stop(true); padToast('■ Parado'); }
+  } else if (currentTab === 'songs') {
+    const t = songs.padAction(a);
+    if (t) padToast(t);
+  }
+};
+
+// ---------------------------------------------------------------- algo correu mal? (⚑)
+function reportContext() {
+  const sg = songs.song, cp = songs.chartPanel, L = lessonPlayer.active ? lessonPlayer.lesson : null;
+  return {
+    version: VERSION, tab: currentTab, screen: `${innerWidth}x${innerHeight}`, ua: navigator.userAgent,
+    midi: { status: input.status, input: input.input?.name || null, output: input.output?.name || null },
+    settings: { difficulty: store.difficulty, calibMs: store.calibMs, clickVia: store.clickVia, drumsVia: store.drumsVia, monitorMidi: !!store.monitorMidi, padControl: store.padControl !== false },
+    song: sg ? { title: sg.title, ready: sg.ready || null, at: Math.round((songs.clock?.at(performance.now()) || 0) * 10) / 10, bar: cp?.curBar ?? null, level: cp?.chart?.level || null, rate: sg.rate || 1, loop: sg.loopA != null ? [sg.loopA, sg.loopB] : null, playing: !!songs.clock?.playing } : null,
+    lesson: L ? { id: L.id, title: L.title, bpm: lessonPlayer.bpm, mode: lessonPlayer.opts.mode, running: !!lessonPlayer.running } : null,
+    metro: currentTab === 'practice' ? { bpm: metro.bpm, running: metro.running, backing: metro.backing.style } : null,
+    errors: [...errRing],
+  };
+}
+$('reportBtn').onclick = () => { $('reportText').value = ''; $('reportOverlay').classList.remove('hidden'); $('reportText').focus(); };
+$('reportCancel').onclick = () => $('reportOverlay').classList.add('hidden');
+$('reportSave').onclick = () => {
+  const r = { date: new Date().toISOString(), note: $('reportText').value.trim().slice(0, 1000), ...reportContext() };
+  store.reports = [r, ...(store.reports || [])].slice(0, 50);
+  save(true);
+  $('reportOverlay').classList.add('hidden');
+  padToast('⚑ Registado. Obrigado!');
+  renderReports();
+};
+function reportText(list) {
+  return list.map(r => `### ${r.date} · v${r.version} · ${r.tab}\n${r.note || '(sem nota)'}\n${JSON.stringify({ midi: r.midi, song: r.song, lesson: r.lesson, metro: r.metro, settings: r.settings, errors: r.errors, screen: r.screen, ua: r.ua })}`).join('\n\n');
+}
+function renderReports() {
+  const list = store.reports || [];
+  $('reportsCount').textContent = list.length ? `${list.length} ${list.length === 1 ? 'registo' : 'registos'}` : 'Nenhum';
+  $('reportsList').innerHTML = list.slice(0, 5).map(r => `<li><b>${new Date(r.date).toLocaleString('pt-PT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b> · ${esc(r.tab)}${r.song ? ' · ' + esc(r.song.title) : r.lesson ? ' · ' + esc(r.lesson.title) : ''}<div class="sub small">${esc(r.note || '(sem nota)')}</div></li>`).join('');
+  $('reportsCopy').disabled = $('reportsClear').disabled = !list.length;
+}
+$('reportsCopy').onclick = async () => {
+  const txt = reportText(store.reports || []);
+  try { await navigator.clipboard.writeText(txt); $('reportsMsg').textContent = 'Copiado. Cola numa mensagem para quem está a desenvolver a app.'; }
+  catch { $('reportsMsg').textContent = 'Não consegui copiar automaticamente.'; }
+};
+let clearArmed = false;
+$('reportsClear').onclick = () => {
+  if (!clearArmed) { clearArmed = true; $('reportsClear').textContent = 'Tens a certeza?'; setTimeout(() => { clearArmed = false; $('reportsClear').textContent = 'Apagar'; }, 3000); return; }
+  clearArmed = false; $('reportsClear').textContent = 'Apagar';
+  store.reports = []; save(true); renderReports();
+};
+
+// ---------------------------------------------------------------- primeiras semanas: menos opções à vista
+function playerAgeDays() {
+  const id = players.current()?.id || '';
+  const t = parseInt(id.slice(1, -4), 36);
+  return isFinite(t) && t > 1.5e12 ? (Date.now() - t) / 86400000 : 999;
+}
+function isSimple() {
+  if (store.showAll === true) return false;
+  if (store.showAll === false) return true;
+  return playerAgeDays() < 14 && (store.sessions || []).length < 20;
+}
+function applySimple() {
+  const simple = isSimple();
+  document.body.classList.toggle('simple', simple);
+  if ($('prefShowAll')) $('prefShowAll').checked = !simple;
+  padCtl.enabled = store.padControl !== false;
+  if ($('prefPadControl')) $('prefPadControl').checked = padCtl.enabled;
+}
+$('prefShowAll').onchange = (e) => { store.showAll = e.target.checked; save(); applySimple(); };
+$('prefPadControl').onchange = (e) => { store.padControl = e.target.checked; padCtl.enabled = e.target.checked; save(); };
+$('tourAgain').onclick = () => runTour($('tourOverlay'), { onDone: () => { store.tourDone = true; } });
+
+// ---------------------------------------------------------------- exercícios partilhados por link (#ex=…)
+async function importLesson(text) {
+  const L = await parseLesson(text);
+  const same = (store.custom || []).find(x => x.title === L.title && JSON.stringify(x.tracks) === JSON.stringify(L.tracks));
+  if (same) { openLesson(same.id); return same; }
+  const c = { ...L, id: 'c' + Date.now().toString(36), cat: 'mine', custom: true };
+  store.custom = [...(store.custom || []), c];
+  setCustom(store.custom);
+  openLesson(c.id);
+  return c;
+}
+async function importFromHash() {
+  if (!/#ex=/.test(location.hash)) return;
+  const h = location.hash;
+  history.replaceState(null, '', location.pathname + location.search);
+  try { const L = await importLesson(h); padToast(`📥 Exercício recebido: ${L.title}`); }
+  catch (err) { padToast('O link do exercício não funcionou'); console.warn(err); }
+}
+if (/#ex=/.test(location.hash) && !input.midiSupported) {
+  $('startHint').innerHTML += '<br><br><b>Recebeste um exercício.</b> Para o tocares com a bateria, copia este link e, na app MIDI, cola-o em Lições → Os meus exercícios → Colar link.';
+}
+lessonPlayer.share = async (L) => {
+  const url = await lessonLink(L);
+  if (navigator.share) { try { await navigator.share({ title: L.title, text: `Exercício de bateria: ${L.title}`, url }); return 'Partilhado'; } catch (e) { if (e?.name === 'AbortError') return null; } }
+  try { await navigator.clipboard.writeText(url); return 'Link copiado'; } catch { return url; }
+};
+plan.importLesson = importLesson;
+renderReports();
+

@@ -24,7 +24,7 @@ const PLAYER_DEFAULTS = {
   goal: 20,               // minutos por dia
   difficulty: 'easy',
   metro: { bpm: 90, beats: 4, sub: 2, accent: true, subClick: false, countIn: true,
-           gap: false, gapPlay: 2, gapMute: 2, trainer: false, trStep: 5, trEvery: 4, trTarget: 140 },
+           gap: false, gapPlay: 2, gapMute: 2, trainer: false, trStep: 5, trEvery: 4, trTarget: 140, backing: 0, backFill: false },
   days: {},               // 'AAAA-MM-DD' → segundos de prática
   sessions: [],           // mais recentes primeiro
   lessons: {},            // id da lição → { stars, best, bestBpm, plays, completed, mastered, last, stepAcc }
@@ -188,6 +188,9 @@ function mergePlayer(a, b) {
     for (const k of new Set([...Object.keys(n[f] || {}), ...Object.keys(o[f] || {})])) out[f][k] = better(n[f]?.[k], o[f]?.[k]);
   }
   out.challenges = { ...(o.challenges || {}), ...(n.challenges || {}) };   // desafios da semana cumpridos
+  const rs = new Map();   // registos de problemas (⚑): junta os dos dois aparelhos
+  for (const r of [...(n.reports || []), ...(o.reports || [])]) if (r?.date && !rs.has(r.date)) rs.set(r.date, r);
+  out.reports = [...rs.values()].sort((x, y) => String(y.date).localeCompare(String(x.date))).slice(0, 50);
   return out;
 }
 

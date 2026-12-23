@@ -1,3 +1,12 @@
+// Ritmos de fundo (bateria eletrónica simples): para cada tempo, [peça, semicolcheia 0–3, velocity]
+const BACKING = {
+  1: (b) => [['hhClosed', 0, 85], ['hhClosed', 2, 60], ...(b % 2 === 0 ? [['kick', 0, 105]] : [['snare', 0, 100]])],                 // rock
+  2: (b) => [['hhClosed', 0, 85], ['hhClosed', 1, 50], ['hhClosed', 2, 70], ['hhClosed', 3, 50],
+    ...(b % 2 === 0 ? [['kick', 0, 105], ...(b === 2 ? [['kick', 2, 90]] : [])] : [['snare', 0, 100]])],                              // rock em semicolcheias
+  3: (b, n) => [['hhClosed', 0, 85], ['hhClosed', 2, 60], ...(b === 0 ? [['kick', 0, 105]] : []), ...(b === Math.floor(n / 2) ? [['snare', 0, 105]] : [])],   // meio tempo
+  4: (b) => [['kick', 0, 95], ...(b % 2 === 1 ? [['hhPedal', 0, 90]] : [])],                                                          // só pés
+};
+
 // Sample-accurate metronome using the Web Audio clock with a look-ahead scheduler.
 // It also records the "grid": the exact moment of every beat and subdivision, so hits can be judged.
 
@@ -12,6 +21,7 @@ export class Metronome {
     this.countIn = true;
     this.gap = { enabled: false, play: 2, mute: 2 };
     this.trainer = { enabled: false, step: 5, every: 4, target: 140 };
+    this.backing = { style: 0, fill: false };   // ritmo de fundo; fill: o 4.º compasso fica livre
 
     this.running = false;
     this.grid = [];          // { t (perf ms), bar, beat, sub, muted }
@@ -87,6 +97,7 @@ export class Metronome {
       if (isBeat) this.audio.click(this.nextTime, beat === 0 && this.accent ? 0 : 1);
       else if (this.subClick) this.audio.click(this.nextTime, 2);
     }
+    if (isBeat && !counting && !muted && this.backing.style) this._backing(beat);
     const t = this.audio.audioToPerf(this.nextTime);
     if (!counting) {
       const g = { t, bar: this.playedBars, beat, sub: this.tick % this.sub, muted };
@@ -95,6 +106,19 @@ export class Metronome {
       if (this.grid.length > 2000) this.grid.splice(0, 500);
     }
     if (isBeat) this.visual.push({ t, beat, counting, muted });
+  }
+
+  _backing(beat) {
+    const pat = BACKING[this.backing.style];
+    if (!pat) return;
+    const bar = this.playedBars, q = 60 / this.bpm / 4;
+    if (this.backing.fill && bar % 4 === 3) return;                       // compasso livre: o fill é teu
+    const crash = this.backing.fill && bar > 0 && bar % 4 === 0 && beat === 0;
+    for (const [pad, k, vel] of pat(beat, this.beats)) {
+      if (crash && k === 0 && (pad === 'hhClosed' || pad === 'hhPedal')) continue;
+      this.audio.drum(pad, vel, this.nextTime + k * q, 0.75);
+    }
+    if (crash) this.audio.drum('crash', 110, this.nextTime, 0.7);
   }
 
   // Nearest grid note to time t (perf ms). Returns { g, offset } or null.

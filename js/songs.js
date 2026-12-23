@@ -140,15 +140,15 @@ export class Songs {
               <button class="btn concert-btn" data-a="concert" title="A música toda, do início, a 100%, sem loops nem pausas. No fim: pontuação e tabela dos jogadores.">🎤 Concerto</button>
               <div class="time" data-r="time">0:00 / 0:00</div>
               <div class="seg rates" data-r="rates">${RATES.map(r => `<button data-v="${r}">${Math.round(r * 100)}%</button>`).join('')}</div>
-              <span class="lbl">Exigência</span>${diffSegHtml(this.ctx.store.difficulty)}
+              <span class="adv-only"><span class="lbl">Exigência</span>${diffSegHtml(this.ctx.store.difficulty)}</span>
             </div>
             <div class="row sc-loop">
               <span class="lbl">Loop</span>
               <button class="btn" data-a="loopA">A</button>
               <button class="btn" data-a="loopB">B</button>
               <button class="btn" data-a="loopClear">Sem loop</button>
-              <label class="mini">Velocidade <select data-r="ramp"><option value="off">fixa</option><option value="smart">sobe quando acertas ≥ 90%</option><option value="each">sobe a cada volta</option></select></label>
-              <label class="mini" title="A música fica em silêncio alguns compassos: continua a tocar e vê se ainda estás no tempo quando ela volta">Música some <select data-r="drop"><option value="0">nunca</option><option value="2">2 em cada 8 compassos</option><option value="4">4 em cada 8 compassos</option></select></label>
+              <label class="mini adv-only">Velocidade <select data-r="ramp"><option value="off">fixa</option><option value="smart">sobe quando acertas ≥ 90%</option><option value="each">sobe a cada volta</option></select></label>
+              <label class="mini adv-only" title="A música fica em silêncio alguns compassos: continua a tocar e vê se ainda estás no tempo quando ela volta">Música some <select data-r="drop"><option value="0">nunca</option><option value="2">2 em cada 8 compassos</option><option value="4">4 em cada 8 compassos</option></select></label>
               <span class="sub" data-r="loopInfo">Marca o início (A) e o fim (B) da parte que queres repetir.</span>
             </div>
             <div class="row sc-sync">
@@ -158,7 +158,7 @@ export class Songs {
               <label class="mini">BPM <input type="number" step="0.1" min="40" max="240" data-r="bpm"></label>
               <div class="seg" data-r="beats"><button data-v="3">3/4</button><button data-v="4">4/4</button><button data-v="6">6/8</button></div>
               <div class="seg" data-r="grid" title="Grelha de avaliação"><button data-v="1">♩</button><button data-v="2">♪</button><button data-v="4">♬</button></div>
-              <span class="nudge"><button class="btn sm" data-a="nudge-">−10 ms</button><button class="btn sm" data-a="nudge+">+10 ms</button></span>
+              <span class="nudge adv-only"><button class="btn sm" data-a="nudge-">−10 ms</button><button class="btn sm" data-a="nudge+">+10 ms</button></span>
               <label class="tog"><input type="checkbox" data-r="click"><span>Clique de verificação</span></label>
             </div>
             <div class="sync-msg" data-r="syncMsg"></div>
@@ -672,6 +672,7 @@ export class Songs {
       this.r.tip.textContent = cs
         ? `Sessão guardada: ${rec.accuracy}% · acertaste ${cs.hit} de ${cs.notes} notas da pauta${cs.extras ? `, ${cs.extras} a mais` : ''}. Desvio médio ${fmtMs(rec.mean)}.`
         : `Sessão guardada: ${rec.accuracy}% de precisão, desvio médio ${fmtMs(rec.mean)}. ${coachTip(s)}`;
+      if (cs?.dyn != null) { rec.dyn = cs.dyn; this.r.tip.textContent += ` Acentos e ghost notes: ${cs.dyn}%${cs.dyn < 70 ? ' (toca os acentos mais fortes e as ghost notes quase sem som)' : ''}.`; }
       if (rec.drop != null) this.r.tip.textContent += ` Nos compassos sem música: ${rec.drop}%.`;
       const lt = limbTip(limbs);
       if (lt) this.r.tip.textContent += ' ' + lt;
@@ -682,6 +683,16 @@ export class Songs {
     this.stats.reset();
     this.limbT = new LimbTiming();
     this.dropLog = [];
+  }
+
+  // comandos na bateria (ver pad-control.js). Devolve o texto a mostrar, ou null.
+  padAction(a) {
+    const p = this.player, s = this.song;
+    if (!p || !s || !this.visible) return null;
+    if (a === 'start' && !this.clock.playing) { if (this.concert == null && s.loopA != null) p.seekTo(s.loopA, true); p.playVideo(); return '🥁 A começar'; }
+    if (a === 'stop' && this.clock.playing) { p.pauseVideo(); return '■ Parado'; }
+    if (a === 'restart') { p.seekTo(s.loopA ?? 0, true); return s.loopA != null ? '⏮ Ponto A' : '⏮ Início'; }
+    return null;
   }
 
   // ------------------------------------------------------------ "Música some": silêncio de alguns compassos

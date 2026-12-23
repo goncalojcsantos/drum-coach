@@ -283,8 +283,9 @@ export class Plan {
       const next = mine ? null : list.find(l => !recs[l.id]?.completed);
       return `<section class="cat">
         <div class="cat-head"><h2>${esc(cat.name)}</h2><span class="sub">${esc(cat.desc)}</span>${mine ? '' : `<span class="cat-count">${done}/${list.length}</span>`}</div>
+        ${mine && this._paste ? `<div class="paste-row"><input type="text" data-paste-in placeholder="Cola aqui o link do exercício (…#ex=…)" autocomplete="off" spellcheck="false"><button class="btn primary" data-paste-go="1">Juntar</button><span class="sub small" data-paste-msg>${esc(this._pasteMsg || '')}</span></div>` : ''}
         ${mine ? '' : `<div class="progress"><div style="width:${(done / list.length) * 100}%"></div></div>`}
-        <div class="lesson-cards">${cat.id === 'read' ? '<button class="lcard gen" data-gen="sight"><div class="lc-plus">🎲</div><div class="lc-title">Leitura à primeira vista</div><div class="sub">Padrões novos sempre que quiseres, em 5 níveis</div></button>' : ''}${cat.id === 'groove' ? '<button class="lcard gen" data-gen="ear"><div class="lc-plus">👂</div><div class="lc-title">Copia o que ouves</div><div class="sub">A app toca um padrão e tu repetes de ouvido</div></button>' : ''}${cat.id === 'rud' ? '<button class="lcard gen" data-gen="speed"><div class="lc-plus">⚡</div><div class="lc-title">Teste de velocidade</div><div class="sub">Até onde consegues tocar limpo? Guarda o recorde</div></button>' : ''}${cat.id === 'fill' ? '<button class="lcard gen" data-gen="fill"><div class="lc-plus">🎲</div><div class="lc-title">Treino de fills</div><div class="sub">Groove + espaço livre para inventares o teu fill</div></button>' : ''}${mine ? '<button class="lcard create" data-create="1"><div class="lc-plus">+</div><div class="lc-title">Criar exercício</div><div class="sub">Escreve um groove ou o trabalho de casa do professor</div></button>' : ''}${list.map((l, i) => {
+        <div class="lesson-cards">${cat.id === 'read' ? '<button class="lcard gen" data-gen="sight"><div class="lc-plus">🎲</div><div class="lc-title">Leitura à primeira vista</div><div class="sub">Padrões novos sempre que quiseres, em 5 níveis</div></button>' : ''}${cat.id === 'groove' ? '<button class="lcard gen" data-gen="ear"><div class="lc-plus">👂</div><div class="lc-title">Copia o que ouves</div><div class="sub">A app toca um padrão e tu repetes de ouvido</div></button>' : ''}${cat.id === 'rud' ? '<button class="lcard gen" data-gen="speed"><div class="lc-plus">⚡</div><div class="lc-title">Teste de velocidade</div><div class="sub">Até onde consegues tocar limpo? Guarda o recorde</div></button>' : ''}${cat.id === 'fill' ? '<button class="lcard gen" data-gen="fill"><div class="lc-plus">🎲</div><div class="lc-title">Treino de fills</div><div class="sub">Groove + espaço livre para inventares o teu fill</div></button>' : ''}${mine ? '<button class="lcard create" data-create="1"><div class="lc-plus">+</div><div class="lc-title">Criar exercício</div><div class="sub">Escreve um groove ou o trabalho de casa do professor</div></button><button class="lcard create" data-paste="1"><div class="lc-plus">🔗</div><div class="lc-title">Colar link</div><div class="sub">Um exercício que alguém te enviou</div></button>' : ''}${list.map((l, i) => {
           const r = recs[l.id];
           const cls = r?.mastered ? 'mastered' : r?.completed ? 'completed' : next && next.id === l.id ? 'next' : '';
           return `<button class="lcard ${cls}" data-lesson="${l.id}">
@@ -300,6 +301,14 @@ export class Plan {
 
   onClick(e) {
     if (e.target.closest('[data-create]')) return this.ctx.openEditor?.();
+    if (e.target.closest('[data-paste]')) { this._paste = !this._paste; this._pasteMsg = ''; this.renderLibrary(); this.libHost.querySelector('[data-paste-in]')?.focus(); return; }
+    if (e.target.closest('[data-paste-go]')) {
+      const v = this.libHost.querySelector('[data-paste-in]')?.value;
+      (this.importLesson ? this.importLesson(v) : Promise.reject(new Error('—')))
+        .then(() => { this._paste = false; })
+        .catch(err => { this._pasteMsg = err.message; this.renderLibrary(); const i = this.libHost.querySelector('[data-paste-in]'); if (i) i.value = v; });
+      return;
+    }
     const hd = e.target.closest('[data-hwdel]');
     if (hd) { const hw = this.hw(); this.ctx.store.homework = { ...hw, lessons: hw.lessons.filter(x => x !== hd.dataset.hwdel) }; return this.renderToday(); }
     if (e.target.closest('[data-hwnew]')) {

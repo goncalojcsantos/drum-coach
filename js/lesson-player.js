@@ -48,6 +48,7 @@ export class LessonPlayer {
         <div class="lh-text"><div class="lesson-cat" data-r="cat"></div><h2 data-r="title"></h2><div class="hint" data-r="desc"></div></div>
         <div class="gen-bar hidden" data-r="gen"><select data-r="genLevel"></select><button class="btn" data-a="regen">🎲 Novo padrão</button></div>
         <button class="btn hidden" data-a="hw" title="Marcar como trabalho de casa do professor: aparece todos os dias no plano">📌 TPC</button>
+        <button class="btn hidden" data-a="share" title="Enviar este exercício por link (ex.: ao professor ou a um amigo)">🔗 Partilhar</button>
         <button class="btn hidden" data-a="edit">Editar</button>
         <a class="btn hidden" data-r="songLink" target="_blank" rel="noopener">Ouvir a música ↗</a>
         <div class="lesson-best" data-r="best"></div>
@@ -67,12 +68,12 @@ export class LessonPlayer {
           </div>
           <div class="lc-opts">
             <div class="opt-group"><label>Modo</label><div class="seg" data-seg="mode"><button data-v="play">Tocar com tempo</button><button data-v="wait">Esperar por mim</button></div></div>
-            <div class="opt-group"><label>Exigência no tempo</label>${diffSegHtml(this.ctx.store.difficulty)}</div>
+            <div class="opt-group adv-only"><label>Exigência no tempo</label>${diffSegHtml(this.ctx.store.difficulty)}</div>
             <div class="opt-group"><label>Repetições</label><div class="seg" data-seg="reps"><button data-v="4">4×</button><button data-v="8">8×</button><button data-v="0">∞</button></div></div>
             <div class="opt-group"><label>Ver</label><div class="seg" data-seg="view"><button data-v="both">Pauta + pistas</button><button data-v="notation">Pauta</button><button data-v="highway">Pistas</button><button data-v="memory">De memória</button></div></div>
           </div>
           <div class="toggles">
-            <label class="tog"><input type="checkbox" data-o="auto"><span>Auto-BPM (+5 quando acertas ≥ 90%)</span></label>
+            <label class="tog adv-only"><input type="checkbox" data-o="auto"><span>Auto-BPM (+5 quando acertas ≥ 90%)</span></label>
             <label class="tog"><input type="checkbox" data-o="click"><span>Clique</span></label>
             <label class="tog"><input type="checkbox" data-o="countIn"><span>Contagem</span></label>
           </div>
@@ -99,6 +100,7 @@ export class LessonPlayer {
       if (a === 'close-results') this.hideResults();
       if (a === 'regen') { this.hideResults(); this.regen(); }
       if (a === 'hw') this.toggleHomework();
+      if (a === 'share' && this.share) this.share(this.lesson).then(m => m && this.fb.message(m.length > 40 ? 'Link pronto' : m, 'perfect'));
     });
     this.r.genLevel.addEventListener('change', () => this.regen(+this.r.genLevel.value));
     this.host.querySelectorAll('[data-seg]').forEach(seg => {
@@ -199,6 +201,7 @@ export class LessonPlayer {
   renderHw() {
     const b = this.host.querySelector('[data-a="hw"]');
     b.classList.toggle('hidden', !!this.lesson.gen);
+    this.host.querySelector('[data-a="share"]').classList.toggle('hidden', !(this.lesson.custom || (this.lesson.gen && this.lesson.gen !== 'speed')));
     b.classList.toggle('on', this.isHomework());
     b.textContent = this.isHomework() ? '📌 TPC ✓' : '📌 TPC';
   }

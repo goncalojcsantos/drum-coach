@@ -1,0 +1,23 @@
+// Controlar a app com a bateria (o iPad fica longe, no suporte):
+//   parado:  prato de ataque 2× (em 1 s)      → começar
+//            timbalão de chão 2× (em 1 s)     → voltar ao início (ou ao ponto A do loop)
+//   a tocar: crash + ride ao mesmo tempo     → parar
+// Os gestos foram escolhidos por quase não aparecerem nas músicas quando se está parado/a tocar.
+export class PadControl {
+  constructor() { this.last = {}; this.onAction = null; this.enabled = true; }
+
+  // hit: { pad, time }; playing: se há alguma coisa a tocar agora
+  feed(hit, playing) {
+    if (!this.enabled) return;
+    const t = hit.time, pad = hit.pad, prev = this.last[pad];
+    this.last[pad] = t;
+    if (playing) {
+      const other = pad === 'crash' ? this.last.ride : pad === 'ride' ? this.last.crash : null;
+      if (other != null && Math.abs(t - other) < 70) { this.last.crash = this.last.ride = null; this.onAction?.('stop'); }
+      return;
+    }
+    if (prev == null || t - prev > 1000 || t - prev < 60) return;
+    if (pad === 'crash') { this.last.crash = null; this.onAction?.('start'); }
+    if (pad === 'tom3') { this.last.tom3 = null; this.onAction?.('restart'); }
+  }
+}

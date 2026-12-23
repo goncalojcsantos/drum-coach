@@ -1,12 +1,12 @@
 // Service worker: a app abre sem internet (ex.: na garagem sem Wi-Fi).
 // Rede primeiro (há sempre a versão mais recente quando há ligação); sem rede, usa a cópia guardada.
 // Só ficam guardados os ficheiros da própria app; vídeos do YouTube e pautas precisam de internet.
-const CACHE = 'drumcoach-shell-v3';
+const CACHE = 'drumcoach-shell-v4';
 const SHELL = [
   './', 'index.html', 'wiring.html', 'css/app.css',
   ...['kick', 'snare', 'hh-closed', 'hh-open', 'tom1', 'tom2', 'tom3', 'crash', 'ride'].map(n => `sounds/${n}.wav`),
   ...['audio', 'chart-ui', 'chart', 'cloud-config', 'cloud', 'editor', 'encore', 'generators', 'guide', 'highway', 'input', 'insights', 'kit',
-    'lesson-player', 'lessons-data', 'main', 'metronome', 'notation', 'plan', 'ready-songs', 'songs', 'storage', 'timing', 'ui', 'wiring'].map(n => `js/${n}.js`),
+    'lesson-player', 'lessons-data', 'main', 'metronome', 'notation', 'pad-control', 'plan', 'ready-songs', 'share', 'songs', 'storage', 'timing', 'tour', 'ui', 'wiring'].map(n => `js/${n}.js`),
 ];
 
 self.addEventListener('install', (e) => {

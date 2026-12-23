@@ -28,6 +28,12 @@ A drum practice web app for iPad and electronic drum kits (built around the Ales
 - **Teacher's homework:** notes plus pinned exercises (📌 TPC) that get their own block in the daily plan.
 - **Weekly challenge** on the Hoje screen, different every week for each player.
 - **Nitro module features:** hi-hat pedal openness gauge (CC4) and open/closed hi-hat checking in songs, cymbal-choke detection, and optional MIDI out: hear the click or the chart's drums through the module's own sounds, and switch the module's kit from the app.
+- **Control from the drums:** crash twice to start, crash + ride together to stop, floor tom twice to go back to the start or loop point. Works in songs, lessons and the metronome.
+- **Backing beat** in the metronome (rock, 16ths, half-time, feet only), optionally leaving every 4th bar free for fills.
+- **Dynamics in songs:** accents and ghost notes are checked when the chart has them.
+- **Share an exercise as a link** (🔗 Partilhar); opening the link adds it to "Os meus exercícios" (or paste it in Lições → Colar link).
+- **⚑ problem reports:** one tap records what was happening (screen, song/lesson, bar, settings, recent errors). Copy them all from Configurar.
+- **Gentler start:** a guided tour for each new player, and advanced options hidden for the first two weeks (or until "Mostrar todas as opções").
 - **Recorded drum sounds** (a real acoustic kit) for playback on the iPad.
 - **Works offline** for lessons, metronome and progress (service worker). Songs need internet.
 - **Metrónomo:** subdivisions, accent, count-in, gap click, speed trainer, tap tempo, live timing meter and histogram, scrolling timeline.

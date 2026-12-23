@@ -18,7 +18,7 @@ export class ChartPanel {
     this.view = 'both';
     this.listen = false;
     this.resetRun();
-    this.hhN = 0; this.hhWrong = 0; this.barRes = new Map(); this.limb = new LimbTiming();
+    this.hhN = 0; this.hhWrong = 0; this.barRes = new Map(); this.limb = new LimbTiming(); this.dynN = 0; this.dynOk = 0; this.normVel = [];
     host.addEventListener('click', (e) => {
       const a = e.target.closest('[data-c]')?.dataset.c;
       if (a) this.action(a, e.target.closest('[data-c]'));
@@ -559,6 +559,15 @@ export class ChartPanel {
     this.pass.pts += j.points; this.pass.n++;
     this.addBar(notes[best].bar, j.points);
     this.limb.add(hit.pad, offMs);
+    // dinâmica: acentos fortes e ghost notes leves, em relação às notas normais desta sessão
+    const nv = notes[best].vel, mark = notes[best].pad === 'snare' && nv <= 50 ? 'ghost' : nv >= 118 ? 'accent' : 'normal';
+    let dynMsg = null;
+    if (mark === 'normal') { this.normVel.push(hit.velocity); if (this.normVel.length > 32) this.normVel.shift(); }
+    else if (this.normVel.length >= 8) {
+      const sv = [...this.normVel].sort((a, b) => a - b), med = sv[sv.length >> 1];
+      const ok = mark === 'accent' ? hit.velocity >= Math.max(med + 12, 85) : hit.velocity <= Math.min(med - 15, 65);
+      this.dynN++; if (ok) this.dynOk++; else dynMsg = mark === 'accent' ? 'ACENTO: MAIS FORTE' : 'GHOST NOTE: MAIS LEVE';
+    }
     // hi-hat aberto/fechado como na pauta (o módulo decide pela posição do pedal)
     const want = notes[best].pad;
     const hhCheck = (want === 'hhOpen' || want === 'hhClosed') && (hit.pad === 'hhOpen' || hit.pad === 'hhClosed');
@@ -569,6 +578,7 @@ export class ChartPanel {
     this.markNote(best, j.grade);
     this.updateScore();
     if (hhCheck && want !== hit.pad) this.s.fb.message(want === 'hhOpen' ? 'ABRE O HI-HAT' : 'FECHA O HI-HAT', 'off');
+    else if (dynMsg && j.grade !== 'off') this.s.fb.message(dynMsg, 'good');
     return true;
   }
 
@@ -603,7 +613,7 @@ export class ChartPanel {
     this.scoreText = tot ? `${Math.round(this.points / tot)}% · ${this.hitsOk}/${tot} notas${this.extras ? ` · ${this.extras} a mais` : ''}` : '';
   }
 
-  resetCounts() { this.points = 0; this.judged = 0; this.misses = 0; this.extras = 0; this.hitsOk = 0; this.scoreText = ''; this.startV = null; this.hhN = 0; this.hhWrong = 0; this.barRes = new Map(); this.limb = new LimbTiming(); this.resetPass(); }
+  resetCounts() { this.points = 0; this.judged = 0; this.misses = 0; this.extras = 0; this.hitsOk = 0; this.scoreText = ''; this.startV = null; this.hhN = 0; this.hhWrong = 0; this.barRes = new Map(); this.limb = new LimbTiming(); this.dynN = 0; this.dynOk = 0; this.normVel = []; this.resetPass(); }
 
   // resumo para a sessão guardada
   summary() {
@@ -611,7 +621,7 @@ export class ChartPanel {
     if (!this.active || tot < 16) return null;
     return { accuracy: Math.round(this.points / tot), notes: tot, hit: this.hitsOk, misses: this.misses, extras: this.extras,
       weak: this.weakBars(), hh: this.hhN >= 8 ? Math.round((1 - this.hhWrong / this.hhN) * 100) : null,
-      limbs: this.limb.result(), secs: this.sectionAcc() };
+      limbs: this.limb.result(), secs: this.sectionAcc(), dyn: this.dynN >= 6 ? Math.round((this.dynOk / this.dynN) * 100) : null };
   }
 
   // precisão de cada secção nesta sessão: [{ name, acc }] (só secções tocadas, com ≥ 6 notas)

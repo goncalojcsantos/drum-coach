@@ -23,6 +23,7 @@
     <div class="status">
       <span class="pill" id="todayPill" title="Prática hoje">0 min hoje</span>
       <span class="pill" id="midiPill">● Sem kit</span>
+      <button class="pill report-pill" id="reportBtn" title="Algo correu mal? Regista o que estava a acontecer">⚑</button>
       <button class="pill player-pill" id="playerPill">—</button>
     </div>
   </header>
@@ -40,6 +41,17 @@
       <p class="hint" id="startHint"></p>
     </div>
   </div>
+
+  <div class="overlay hidden" id="reportOverlay">
+    <div class="overlay-card">
+      <h2>⚑ Algo correu mal?</h2>
+      <p class="hint">Fica registado o que estava a acontecer (ecrã, música ou lição, compasso, definições e erros), para ser mais fácil corrigir.</p>
+      <textarea id="reportText" rows="4" maxlength="1000" placeholder="O que aconteceu? (opcional) Ex.: a pauta ficou atrasada no refrão"></textarea>
+      <div class="row center"><button class="btn" id="reportCancel">Cancelar</button><button class="btn primary" id="reportSave">Guardar</button></div>
+    </div>
+  </div>
+  <div class="overlay hidden" id="tourOverlay"></div>
+  <div class="pad-toast" id="padToast"></div>
 
   <main>
     <!-- ================= HOJE ================= -->
@@ -91,15 +103,22 @@
             <label class="tog"><input type="checkbox" id="optSubClick"><span>Clique em todas as notas da grelha</span></label>
             <label class="tog"><input type="checkbox" id="optCountIn" checked><span>Contagem de 1 compasso</span></label>
           </div>
+          <div class="opt-group">
+            <label>Ritmo de fundo</label>
+            <div class="seg" id="segBacking">
+              <button data-v="0" class="on">Nenhum</button><button data-v="1">Rock</button><button data-v="2">Rock 1/16</button><button data-v="3">Meio tempo</button><button data-v="4">Só pés</button>
+            </div>
+          </div>
+          <label class="tog"><input type="checkbox" id="optBackFill"><span>4.º compasso livre para fills (o ritmo pára e volta com prato)</span></label>
 
-          <details class="adv" id="gapBox">
+          <details class="adv adv-only" id="gapBox">
             <summary><label class="tog inline"><input type="checkbox" id="optGap"><span>Clique com pausas</span></label> <span class="sub">testa o teu relógio interno</span></summary>
             <div class="adv-body">
               O clique toca durante <select id="gapPlay"><option>1</option><option selected>2</option><option>4</option></select> compassos
               e fica em silêncio durante <select id="gapMute"><option>1</option><option selected>2</option><option>4</option></select>. Continua a tocar durante o silêncio!
             </div>
           </details>
-          <details class="adv" id="trainerBox">
+          <details class="adv adv-only" id="trainerBox">
             <summary><label class="tog inline"><input type="checkbox" id="optTrainer"><span>Treino de velocidade</span></label> <span class="sub">acelera enquanto tocas</span></summary>
             <div class="adv-body">
               Mais <select id="trStep"><option>2</option><option selected>5</option><option>10</option></select> BPM
@@ -262,6 +281,11 @@
           <div class="pref"><label>Som do clique</label>
             <select id="prefClick"><option value="beep">Bip</option><option value="wood">Bloco de madeira</option><option value="cow">Cowbell</option></select></div>
           <label class="tog"><input type="checkbox" id="prefMonitor"><span>O iPad também toca sons de bateria (normalmente é o módulo que toca)</span></label>
+          <h2 class="mt">Comandos e ecrã</h2>
+          <label class="tog"><input type="checkbox" id="prefPadControl" checked><span>Comandos na bateria: <b>prato 2×</b> começa, <b>crash + ride</b> pára, <b>timbalão de chão 2×</b> volta ao início</span></label>
+          <label class="tog"><input type="checkbox" id="prefShowAll"><span>Mostrar todas as opções (nas primeiras semanas as avançadas ficam escondidas)</span></label>
+          <div class="row"><button class="btn sm" id="tourAgain">Ver a visita guiada outra vez</button></div>
+          <div class="adv-only">
           <h2 class="mt">Módulo de bateria (Nitro)</h2>
           <p class="hint">A app pode tocar pelo próprio módulo (sons do kit, nos auscultadores do módulo), em vez de pelo iPad. Precisa do kit ligado por USB.</p>
           <div class="pref"><label>Clique do metrónomo</label><select id="prefClickVia"><option value="ipad">iPad</option><option value="module">Módulo (som do kit)</option></select></div>
@@ -275,6 +299,12 @@
             <p class="sub small">Envia uma mudança de programa (Program Change). Se o kit no visor do módulo não mudar, o módulo não aceita este comando.</p>
           </div></details>
           <div class="hint small">Teste com teclado: Z bombo · X tarola · C hi-hat · V hi-hat aberto · A/S/D toms · Q crash · W ride</div>
+          </div>
+          <h2 class="mt">Problemas registados (⚑)</h2>
+          <p class="hint">Quando alguma coisa corre mal, toca em ⚑ lá em cima. Aqui podes copiar os registos para enviar a quem desenvolve a app. <span id="reportsCount"></span></p>
+          <ul class="reports" id="reportsList"></ul>
+          <div class="row"><button class="btn" id="reportsCopy">Copiar tudo</button><button class="btn danger" id="reportsClear">Apagar</button></div>
+          <div class="hint small" id="reportsMsg"></div>
           <h2 class="mt">Sincronização na nuvem</h2>
           <div id="cloudBox">
             <div id="cloudOff" class="hidden">
