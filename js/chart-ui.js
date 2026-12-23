@@ -667,6 +667,7 @@ export class ChartPanel {
       this.passBar = new Map();
       this.sweepI = this.lowerBound(v - 0.02);
       this.listenI = null;
+      this.metI = null;
       this.pageKey = null;
       this.startV = null;
     }
@@ -712,9 +713,39 @@ export class ChartPanel {
           this.listenI++;
         }
       }
+      // clique em cada tempo (botão 🔔 Clique), agendado no relógio de áudio
+      if (this.ctx.store.songClick) {
+        const audio = this.ctx.audio, bl = this.beatList();
+        if (this.metI == null) { let lo = 0, hi = bl.length; while (lo < hi) { const m = (lo + hi) >> 1; if (bl[m].v < v) lo = m + 1; else hi = m; } this.metI = lo; }
+        while (this.metI < bl.length) {
+          const b = bl[this.metI], perf = clock.perfOf(b.v);
+          if (perf > now + 150) break;
+          if (perf >= now - 10) audio.click(audio.perfToAudio(perf), b.bar ? 0 : 1);
+          this.metI++;
+        }
+      }
     }
     if (this.hw) this.hw.overlay = clock.playing ? this.countdown(v) : null;
     this.drawHighway(now, v);
+  }
+
+  // todos os tempos da pauta em segundos do vídeo: [{ v, bar }] (guardado enquanto a pauta/sincronização não mudam)
+  beatList() {
+    const ch = this.chart, s = this.song, sy = s.chartSync, nudge = (s.chartNudge || 0) / 1000;
+    const k = this.blKey;
+    if (k && k.ch === ch && k.sy === sy && k.nudge === nudge && k.n === (sy?.anchors?.length || 0) && k.scale === sy?.scale) return this.bl;
+    this.blKey = { ch, sy, nudge, n: sy?.anchors?.length || 0, scale: sy?.scale };
+    const out = [];
+    for (const bar of ch.bars) for (let i = 0; i < bar.num; i++) out.push({ v: videoOf(sy, ch.secOf(bar.tick + i * ch.ppq * 4 / bar.den)) + nudge, bar: i === 0 });
+    return (this.bl = out);
+  }
+  // duração de um tempo (segundos do vídeo) perto de v
+  beatAt(v) {
+    const bl = this.chart && this.synced ? this.beatList() : null;
+    if (!bl || bl.length < 2) return null;
+    let i = bl.findIndex(b => b.v > v);
+    if (i <= 0) i = 1;
+    return bl[i].v - bl[i - 1].v;
   }
 
   // 3-2-1 antes de a parte começar: depois do salto para o ponto A (loop) ou antes da primeira nota da música
@@ -730,6 +761,9 @@ export class ChartPanel {
     }
     const cd = this.cd;
     if (!cd || v >= cd.v || v < from - 0.2) return null;
+    // acabou de haver a contagem antes de a música arrancar (Songs.countIn): não contar outra vez
+    const lc = this.s.lastCountV;
+    if (lc != null && lc - v < 6 && cd.v - lc < cd.beat * 4.5) return null;
     const n = Math.ceil((cd.v - v) / cd.beat - 0.02);
     return n >= 1 && n <= 4 ? String(n) : null;
   }

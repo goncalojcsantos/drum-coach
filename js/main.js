@@ -24,7 +24,7 @@ import { cloud, cloudConfigured } from './cloud.js';
 const errRing = [];
 window.addEventListener('error', (e) => { errRing.push(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}`); if (errRing.length > 10) errRing.shift(); });
 window.addEventListener('unhandledrejection', (e) => { errRing.push('promise: ' + String(e.reason?.message || e.reason).slice(0, 200)); if (errRing.length > 10) errRing.shift(); });
-const VERSION = '2026.12.23j';
+const VERSION = '2026.12.23k';
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
@@ -154,6 +154,7 @@ function showTab(name) {
     // parar o que estiver a tocar no separador que se deixa
     if (currentTab === 'practice' && metro.running) stopSession();
     if (currentTab === 'lessons' && lessonPlayer.running) lessonPlayer.stop(false);
+    lessonPlayer.closeCeleb?.(); songs.closePop?.();   // janelas de resultado/festa não passam para outro separador
     if (currentTab === 'songs') songs.hide();
   }
   currentTab = name;
@@ -1092,7 +1093,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 function somethingPlaying() {
   if (currentTab === 'practice') return metro.running;
   if (currentTab === 'lessons') return !!lessonPlayer.running;
-  if (currentTab === 'songs') return !!songs.clock?.playing;
+  if (currentTab === 'songs') return !!songs.clock?.playing || !!songs.counting;
   return false;
 }
 let toastT;
@@ -1119,7 +1120,8 @@ function musicExpectsCymbals(t, CYM = new Set(['crash', 'ride'])) {
   return false;   // metrónomo: não há música escrita
 }
 padCtl.onAction = (a, t, t2) => {
-  if (a === 'stop' && musicExpectsCymbals(t)) return;
+  if (a === 'stop' && !songs.counting && musicExpectsCymbals(t)) return;
+  if (a === 'worst' && currentTab !== 'songs') return;
   if (a === 'restart' && somethingPlaying()) {
     // a tocar só nas músicas com pauta, e se nenhuma das duas pancadas for timbalão de chão pedido pela pauta
     if (currentTab !== 'songs') return;

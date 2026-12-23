@@ -1,7 +1,7 @@
 // Tocar com músicas do YouTube: biblioteca, sincronização por toques, loop A-B, velocidade e avaliação do tempo.
 
 import { judge, SessionStats, coachTip } from './timing.js';
-import { FeedbackPanel, fmtMs, fmtDur, esc, diffSegHtml, sparkline, celebrate } from './ui.js';
+import { FeedbackPanel, fmtMs, fmtDur, esc, diffSegHtml, sparkline, showCelebration, celebrationScore, badgesFor } from './ui.js';
 export { sparkline };
 import { ChartPanel } from './chart-ui.js';
 import { READY } from './ready-songs.js';
@@ -137,13 +137,14 @@ export class Songs {
               <button class="btn primary xl" data-a="play">▶</button>
               <button class="btn" data-a="fwd5">+5 s</button>
               <button class="btn learn-btn" data-a="learn" title="Percurso passo a passo para aprender esta música">🎯 Aprender</button>
+              <button class="btn metro-btn" data-a="metro" title="Clique em cada tempo da música, para seguires o tempo">🔔 Clique</button>
               <button class="btn concert-btn" data-a="concert" title="A música toda, do início, a 100%, sem loops nem pausas. No fim: pontuação e tabela dos jogadores.">🎤 Concerto</button>
               <div class="time" data-r="time">0:00 / 0:00</div>
               <div class="seg rates" data-r="rates">${RATES.map(r => `<button data-v="${r}">${Math.round(r * 100)}%</button>`).join('')}</div>
               <span class="adv-only"><span class="lbl">Exigência</span>${diffSegHtml(this.ctx.store.difficulty)}</span>
             </div>
             <div class="where-opts"><span class="wo-play">⏸ As opções voltam quando pausas</span><span class="wo-tv">⚙ Para mudar opções, sai do Modo TV</span></div>
-            <div class="help-line"><div class="pad-hint">🥁 Na bateria: <b>prato 2×</b> começa · <b>crash + ride juntos</b> pára · <b>timbalão de chão 2×</b> volta ao início (ou ao A)<button class="btn sm ghost" data-guide="padControl">❓</button></div>
+            <div class="help-line"><div class="pad-hint">🥁 Na bateria: <b>prato 2×</b> começa · <b>crash + ride juntos</b> pára · <b>timbalão de chão 2×</b> volta ao início (ou ao A) · em pausa, <b>hi-hat 2×</b> treina a parte mais fraca<button class="btn sm ghost" data-guide="padControl">❓</button></div>
               <button class="btn sm ghost" data-guide="songTools">❓ O que faz cada botão?</button></div>
             <div class="row sc-loop">
               <span class="lbl">Loop</span>
@@ -163,6 +164,7 @@ export class Songs {
               <div class="seg" data-r="grid" title="Grelha de avaliação"><button data-v="1">♩</button><button data-v="2">♪</button><button data-v="4">♬</button></div>
               <span class="nudge adv-only"><button class="btn sm" data-a="nudge-">−10 ms</button><button class="btn sm" data-a="nudge+">+10 ms</button></span>
               <label class="tog"><input type="checkbox" data-r="click"><span>Clique de verificação</span></label>
+              <label class="mini" title="Experimental: ao abrir esta música, o iPad pede ao Nitro para mudar para este kit (vê se o número muda no visor do módulo)">Kit do Nitro <select data-r="nkit"><option value="">não mudar</option>${Array.from({ length: 40 }, (_, i) => `<option value="${i + 1}">${i + 1}${i >= 24 ? ' (teu)' : ''}</option>`).join('')}</select></label>
             </div>
             <div class="sync-msg" data-r="syncMsg"></div>
           </div>
@@ -170,7 +172,8 @@ export class Songs {
           <div class="card chart-card hidden" data-r="chartCard"></div>
         </div>
       </div>
-      <div class="overlay hidden" data-r="concertRes"></div>`;
+      <div class="song-pop hidden" data-r="pop"></div>
+      <div class="count-in hidden" data-r="count"></div>`;
     this.r = {};
     this.host.querySelectorAll('[data-r]').forEach(e => this.r[e.dataset.r] = e);
     this.fb = new FeedbackPanel(this.r.fb, () => this.ctx.store.difficulty);
@@ -213,16 +216,22 @@ export class Songs {
       const v = parseFloat(this.r.bpm.value);
       if (v >= 40 && v <= 240) { this.song.bpm = v; this.saveSongs(); this.renderSync(); }
     });
-    this.r.click.addEventListener('change', () => { this.verifyClick = this.r.click.checked; this.lastClickK = null; });
     this.r.drop.addEventListener('change', () => { if (this.song) { this.song.drop = +this.r.drop.value; this.saveSongs(); if (!this.song.drop) this.dropEnd(true); } });
     this.r.learn.addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) this.learnAction(b.dataset.p, b.dataset.i); });
     this.r.ramp.addEventListener('change', () => { if (this.song) { this.song.ramp = this.r.ramp.value; this.saveSongs(); } });
     this.r.after.addEventListener('click', (e) => this.afterAction(e.target.closest('[data-w]')?.dataset.w));
-    this.r.concertRes.addEventListener('click', (e) => { const b = e.target.closest('[data-cr]'); if (!b) return; this.r.concertRes.classList.add('hidden'); if (b.dataset.cr === 'again') this.startConcert(); });
+    this.r.pop.addEventListener('click', (e) => {
+      const pp = e.target.closest('[data-pp]')?.dataset.pp, w = e.target.closest('[data-w]')?.dataset.w;
+      if (pp) return this.popAction(pp);
+      if (w) { this.closePop(); return this.afterAction(w); }
+      if (e.target === this.r.pop) this.closePop();
+    });
+    this.r.click.addEventListener('change', () => { this.ctx.store.songClick = this.r.click.checked; this.applyClick(); });
+    this.r.nkit.addEventListener('change', () => { if (!this.song) return; this.song.nitroKit = +this.r.nkit.value || null; this.saveSongs(); this.sendKit(true); });
   }
 
   show() { this.visible = true; this.renderLibrary(); this.applyTv(); }
-  hide() { this.visible = false; if (this.player?.getPlayerState?.() === 1) this.player.pauseVideo(); this.setPlaying(false); this.applyTv(); }
+  hide() { this.visible = false; this.cancelCount(); this.closePop(); if (this.player?.getPlayerState?.() === 1) this.player.pauseVideo(); this.setPlaying(false); this.applyTv(); }
 
   // A tocar: esconde as opções e deixa só o essencial (vídeo, avaliação, pauta, pistas). Ao pausar volta tudo.
   setPlaying(on) {
@@ -410,7 +419,11 @@ export class Songs {
     this.dropEnd(true); this.dropLog = [];
     this.renderLearn();
     this.lastRec = null; this.rec = null; this.lastWeak = null; this.lastResult = null; this.replaying = false; this.concert = null;
+    this.cancelCount(); this.closePop();
     this.renderAfter();
+    this.r.nkit.value = s.nitroKit ? String(s.nitroKit) : '';
+    this.sendKit(false);
+    this.applyClick();
     try {
       const YT = await loadYouTubeApi();
       if (!this.player) {
@@ -447,6 +460,7 @@ export class Songs {
   }
 
   onState(st) {
+    const wasReplay = this.replaying, wasConcert = !!this.concert;
     const playBtn = this.host.querySelector('[data-a="play"]');
     playBtn.textContent = st === 1 ? '❚❚' : '▶';
     if (st === 1 || st === 2 || st === 0) this.setPlaying(st === 1 && this.visible);
@@ -463,7 +477,12 @@ export class Songs {
       if (!this.stats.count) { this.fb.clear(); this.sessionStart = performance.now(); }
       this.ctx.audio.ensure();
     }
-    if (st === 2 || st === 0) this.finalize();
+    if (st === 2 || st === 0) {
+      this.finalize();
+      // pausa → janela com o resultado até agora e os botões; fim da música → festa com a pontuação
+      const quiet = wasReplay || this.counting || this.syncing || this.chartPanel.aligning || !this.visible || this.r.grid0.classList.contains('browse');
+      if (!quiet) this.openPop(st === 0 ? 'end' : 'pause', wasConcert);
+    }
   }
 
   onError(code) {
@@ -516,6 +535,7 @@ export class Songs {
 
   // escolher a música (biblioteca a toda a largura) ↔ tocar (só o leitor, a toda a largura)
   showLibrary() {
+    this.cancelCount(); this.closePop();
     if (this.player?.getPlayerState?.() === 1) this.player.pauseVideo();
     this.finalize();
     this.r.grid0.classList.add('browse');
@@ -548,10 +568,12 @@ export class Songs {
     const v = this.clock.at(now);
     if (a === 'concert') return this.concert ? this.concertCancel('Concerto cancelado.') : this.startConcert();
     if (this.concert && ['back5', 'fwd5', 'toStart', 'toA', 'loopA', 'loopB'].includes(a)) return this.fb.message('Num concerto não se salta', 'off');
-    if (a === 'play') { if (p.getPlayerState() === 1) p.pauseVideo(); else { this.ctx.audio.ensure(); p.playVideo(); } }
+    if (a === 'metro') { this.ctx.store.songClick = !this.ctx.store.songClick; return this.applyClick(); }
+    if (a === 'play') { if (p.getPlayerState() === 1) p.pauseVideo(); else if (this.counting) this.cancelCount(); else this.countIn(null); }
     if (a === 'back5') p.seekTo(Math.max(0, v - 5), true);
-    if (a === 'toStart') { p.seekTo(0, true); this.lastClickK = null; }
-    if (a === 'toA' && s.loopA != null) { p.seekTo(s.loopA, true); this.lastClickK = null; }
+    const playing = p.getPlayerState() === 1 || this.counting;
+    if (a === 'toStart') { this.lastClickK = null; if (playing) this.countIn(0); else p.seekTo(0, true); }
+    if (a === 'toA' && s.loopA != null) { this.lastClickK = null; if (playing) this.countIn(s.loopA); else p.seekTo(s.loopA, true); }
     if (a === 'fwd5') p.seekTo(v + 5, true);
     if (a === 'loopA') { s.loopA = Math.max(0, v - 0.05); if (s.loopB != null && s.loopB <= s.loopA) s.loopB = null; this.saveSongs(); this.renderLoop(); }
     if (a === 'loopB') { if (s.loopA != null && v > s.loopA + 0.5) { s.loopB = v; this.saveSongs(); this.renderLoop(); } }
@@ -695,11 +717,10 @@ export class Songs {
       // resultado para o ecrã do fim: precisão, pontos, sequência e cada secção
       const secList = cs && this.chartPanel.chart ? this.chartPanel.sections() : [];
       this.lastResult = {
-        acc: rec.accuracy, hit: cs?.hit, notes: cs?.notes, pts: this.fb.pts, combo: this.fb.bestCombo,
+        acc: rec.accuracy, hit: cs?.hit, notes: cs?.notes, pts: this.fb.pts, combo: this.fb.bestCombo, sd: rec.sd, mean: rec.mean, misses: cs?.misses,
         newBest: (this.song.rate || 1) === 1 && cur.plays > 1 && rec.accuracy > prevBest,
         secs: (cs?.secs || []).map(x => ({ ...x, ...(secList.find(y => y.name === x.name) || {}) })).filter(x => x.a != null),
       };
-      if (this.lastResult.newBest) celebrate('Novo recorde!');
       this.renderLibrary();
       this.renderAfter();
     }
@@ -712,9 +733,12 @@ export class Songs {
   padAction(a) {
     const p = this.player, s = this.song;
     if (!p || !s || !this.visible) return null;
-    if (a === 'start' && !this.clock.playing) { if (this.concert == null && s.loopA != null) p.seekTo(s.loopA, true); p.playVideo(); return '🥁 A começar'; }
+    if (a === 'start' && this.counting) return null;
+    if (a === 'start' && !this.clock.playing) { this.countIn(this.concert == null && s.loopA != null && !this.popOpen ? s.loopA : null); return '🥁 3, 2, 1…'; }
+    if (a === 'stop' && this.counting) { this.cancelCount(); return '■ Parado'; }
     if (a === 'stop' && this.clock.playing) { p.pauseVideo(); return '■ Parado'; }
-    if (a === 'restart') { p.seekTo(s.loopA ?? 0, true); return s.loopA != null ? '⏮ Ponto A' : '⏮ Início'; }
+    if (a === 'restart') { this.countIn(s.loopA ?? 0); return s.loopA != null ? '⏮ Ponto A · 3, 2, 1…' : '⏮ Início · 3, 2, 1…'; }
+    if (a === 'worst' && !this.clock.playing && !this.counting) return this.trainWorst();
     return null;
   }
 
@@ -819,13 +843,13 @@ export class Songs {
       if (!g) return;
       setRate(0.75); s.ramp = 'smart'; this.r.ramp.value = 'smart'; this.saveSongs();
       cp.loopBars(g.a, g.b);
-      this.player.playVideo();
+      this.countIn(s.loopA);
       this.fb.message(`A treinar: ${g.name}`, 'perfect');
     }
     if (a === 'full') {
       s.loopA = s.loopB = null; s.ramp = 'off'; this.r.ramp.value = 'off'; this.saveSongs(); this.renderLoop();
       setRate(+i);
-      this.player.seekTo(0, true); this.player.playVideo();
+      this.countIn(0);
       this.fb.message(`A música toda a ${Math.round(+i * 100)}%`, 'perfect');
     }
   }
@@ -862,12 +886,18 @@ export class Songs {
       const vals = hist.map(x => x.accuracy);
       parts.push(`<div class="song-prog"><span class="sub small">Progresso nesta música</span>${sparkline(vals)}<span class="sub small">${vals[0]}% → ${vals[vals.length - 1]}% · melhor ${Math.max(...vals)}%</span></div>`);
     }
-    box.innerHTML = parts.join('');
+    // o resultado vive na janela (pausa / fim); por baixo do vídeo fica só um botão para a voltar a abrir
+    this.afterHtml = parts.join('');
+    box.innerHTML = this.afterHtml ? '<button class="btn sm" data-w="openres">📊 Ver o último resultado</button>' : '';
+    const pa = this.r.pop.querySelector('.pop-after');
+    if (pa) pa.innerHTML = this.afterHtml;
+    if (this.celeb) this.celeb.setDetails(this.afterHtml + (this.concertExtra || ''));
   }
 
   afterAction(w) {
     const s = this.song, cp = this.chartPanel, wk = this.lastWeak;
     if (!w || !s) return;
+    if (w === 'openres') return this.openPop('result');
     if (w === 'replay') return this.replaying ? this.replayEnd() : this.replay();
     if (w.startsWith('sec:')) {   // treinar uma secção do resultado: loop a 75%, a subir quando acerta
       const [, a, b] = w.split(':').map(Number);
@@ -875,7 +905,7 @@ export class Songs {
       this.player.setPlaybackRate(r); s.rate = r; s.ramp = 'smart'; this.r.ramp.value = 'smart';
       this.saveSongs(); this.syncSegs();
       cp.loopBars(a, b);
-      this.player.playVideo();
+      this.countIn(s.loopA);
       return;
     }
     if (w === 'weaksec') {
@@ -886,7 +916,7 @@ export class Songs {
       this.player.setPlaybackRate(r); s.rate = r; s.ramp = 'smart'; this.r.ramp.value = 'smart';
       this.saveSongs(); this.syncSegs();
       cp.loopBars(sec.a, sec.b);
-      this.player.playVideo();
+      this.countIn(s.loopA);
       this.fb.message(`A treinar: ${sec.name}`, 'perfect');
       return;
     }
@@ -896,7 +926,7 @@ export class Songs {
       this.player.setPlaybackRate(r); s.rate = r; s.ramp = 'smart'; this.r.ramp.value = 'smart';
       this.saveSongs(); this.syncSegs();
       cp.loopBars(Math.max(0, wk.a), wk.b);
-      this.player.playVideo();
+      this.countIn(s.loopA);
       this.fb.message('A repetir devagar', 'perfect');
     }
     if (w === 'exercise') {
@@ -970,9 +1000,7 @@ export class Songs {
     this.stats.reset();
     this.host.querySelector('[data-a="concert"]').classList.add('on');
     this.host.querySelector('[data-a="concert"]').textContent = '✕ Cancelar concerto';
-    p.seekTo(0, true);
-    this.ctx.audio.ensure();
-    p.playVideo();
+    this.countIn(0);
     this.fb.clear();
     this.fb.message('CONCERTO', 'perfect');
   }
@@ -1012,20 +1040,149 @@ export class Songs {
     const me = this.ctx.store.name;
     const board = playersData().map(pl => ({ name: pl.name, best: pl.songStats?.[s.id]?.concert?.[lv]?.best })).filter(x => x.best != null).sort((a, b) => b.best - a.best);
     const stars = starsFor(acc);
-    this.r.concertRes.innerHTML = `<div class="overlay-card concert-card">
-      <div class="res-stars s${stars}">${STAR(stars)}</div>
-      <h1>${acc}%</h1>
-      <div class="sub">${esc(s.title)}${cp.chart?.level ? ' · versão ' + LEVEL_NAME[cp.chart.level] : ''}</div>
-      <div class="stats big">
-        ${cs ? `<div class="stat"><div class="stat-v">${cs.hit}/${cs.notes}</div><div class="stat-l">Notas certas</div></div>` : ''}
-        <div class="stat"><div class="stat-v">${streak}</div><div class="stat-l">Maior sequência</div></div>
-        <div class="stat"><div class="stat-v">${prev == null ? '–' : prev + '%'}</div><div class="stat-l">Recorde anterior</div></div>
+    // vai para a festa do fim (openPop 'end'): recorde anterior e tabela dos jogadores
+    this.concertExtra = `<div class="concert-extra"><div class="sub">🎤 Concerto${cp.chart?.level ? ' · versão ' + LEVEL_NAME[cp.chart.level] : ''} · ${stars ? STAR(stars) : ''} · maior sequência ${streak} · recorde anterior ${prev == null ? '–' : prev + '%'}${prev != null && acc > prev ? ' · <b>novo recorde!</b>' : ''}</div>
+      ${board.length > 1 || (board.length === 1 && board[0].name !== me) ? `<h2>Tabela</h2><ol class="board">${board.map(x => `<li class="${x.name === me ? 'me' : ''}"><span>${esc(x.name)}</span><b>${x.best}%</b></li>`).join('')}</ol>` : ''}</div>`;
+  }
+
+  // ------------------------------------------------------------ contagem 3-2-1 antes de a música (re)começar
+  // duração de um tempo (s reais) perto da posição v do vídeo
+  beatSec(v) {
+    const cp = this.chartPanel, rate = this.clock.rate || this.song?.rate || 1;
+    let b = cp?.synced ? cp.beatAt(v) : this.synced ? 60 / this.song.bpm : null;
+    if (!b || !isFinite(b)) b = 0.6 * rate;
+    return Math.max(0.3, Math.min(1.2, b / rate));
+  }
+  // Contagem 3-2-1 antes de a música (re)começar em `seek` (ou onde está). Se houver espaço antes desse ponto,
+  // o vídeo começa 3 tempos antes, sem som, e a contagem segue o tempo real da música: o som liga-se no "1" seguinte.
+  // No início da música (sem espaço antes) carrega o vídeo, conta em silêncio e só depois põe a tocar.
+  async countIn(seek) {
+    const p = this.player;
+    if (!p || !this.song) return;
+    this.cancelCount();
+    this.closePop();
+    const me = this.counting = { timers: [] };   // antes da pausa, para a pausa não abrir a janela
+    const alive = () => this.counting === me;
+    const wait = (ms) => new Promise(r => me.timers.push(setTimeout(r, ms)));
+    const st = p.getPlayerState?.();
+    const v = Math.max(0, seek ?? this.clock.at(performance.now()));
+    this.lastCountV = v;
+    const audio = this.ctx.audio; audio.ensure();
+    const beat = this.beatSec(v), n = 3, rate = this.clock.rate || this.song.rate || 1, lead = n * beat * rate;
+    const el = this.r.count;
+    const show = (k) => { el.textContent = String(k); el.classList.remove('hidden', 'pulse'); void el.offsetWidth; el.classList.add('pulse'); };
+    const waitState = async (want, max = 4000) => { for (let i = 0; i < max / 25 && alive() && p.getPlayerState?.() !== want; i++) await wait(25); };
+    p.mute?.();
+    // 1) vídeo ainda por carregar (ou no fim): põe a tocar sem som até arrancar e pára (fica carregado)
+    if (st === -1 || st === 0 || st === 5 || st == null) {
+      p.playVideo(); await waitState(1); if (!alive()) return;
+      p.pauseVideo(); await waitState(2, 1500); if (!alive()) return;
+    } else if (st === 1 || st === 3) { p.pauseVideo(); await waitState(2, 1500); if (!alive()) return; }
+    // 2) com espaço antes de v: toca 3 tempos antes, sem som, e a contagem segue a música
+    const preroll = v - lead >= 0.05;
+    if (preroll) {
+      p.seekTo(v - lead, true); p.playVideo();
+      await wait(80); await waitState(1); if (!alive()) return;
+    } else { p.seekTo(v, true); await wait(120); if (!alive()) return; }
+    // quanto falta (s reais) até o vídeo chegar a v
+    const rem = preroll ? Math.max(0.2, (v - (p.getCurrentTime?.() ?? (v - lead))) / rate) : n * beat + 0.08;
+    const t0 = audio.ctx ? audio.ctx.currentTime : 0;
+    for (let k = 0; k < n; k++) {
+      const at = rem - (n - k) * beat;
+      if (at < -beat * 0.6) continue;   // o vídeo arrancou muito tarde: salta esse número
+      if (audio.ctx && at >= -0.03) audio.click(t0 + Math.max(0, at), k === 0 ? 0 : 1);
+      me.timers.push(setTimeout(() => alive() && show(n - k), Math.max(0, at * 1000)));
+    }
+    if (preroll) me.timers.push(setTimeout(() => { if (alive() && !this.dropped) p.unMute?.(); }, Math.max(0, rem * 1000 - 30)));
+    else me.timers.push(setTimeout(() => { if (!alive()) return; if (!this.dropped) p.unMute?.(); p.playVideo(); }, Math.max(0, rem * 1000 - 150)));
+    me.timers.push(setTimeout(() => { if (!alive()) return; el.classList.add('hidden'); this.counting = null; }, rem * 1000 + 250));
+  }
+  cancelCount() {
+    if (!this.counting) return;
+    this.counting.timers.forEach(clearTimeout);
+    if (this.player?.isMuted?.() && !this.dropped) { if (this.player.getPlayerState?.() === 1) this.player.pauseVideo(); this.player.unMute(); }
+    this.counting = null;
+    this.r.count.classList.add('hidden');
+  }
+
+  // ------------------------------------------------------------ janela de pausa / resultado / festa no fim
+  get popOpen() { return !this.r.pop.classList.contains('hidden') || !!this.celeb; }
+  closePop() {
+    this.r.pop.classList.add('hidden'); this.r.pop.innerHTML = '';
+    if (this.celeb) { this.celeb.close(); this.celeb = null; }
+  }
+  worstPart() {
+    const R = this.lastResult;
+    const w = R?.secs?.length >= 2 ? R.secs.reduce((a, b) => (b.acc < a.acc ? b : a)) : null;
+    if (w && w.acc < 90) return { w: `sec:${w.a}:${w.b}`, name: w.name };
+    if (this.lastWeak) return { w: 'slow', name: `compassos ${this.lastWeak.a + 1}–${this.lastWeak.b + 1}` };
+    const ws = this.chartPanel.chart ? weakSection(this.songSessions()) : null;
+    if (ws) return { w: 'weaksec', name: ws.name };
+    return null;
+  }
+  trainWorst() {
+    const wp = this.worstPart();
+    if (!wp) { this.fb.message('Toca a música primeiro: ainda não sei qual é a parte mais fraca', 'off'); return null; }
+    this.closePop();
+    this.afterAction(wp.w);
+    return `🎯 A treinar: ${wp.name}`;
+  }
+  openPop(kind, wasConcert) {
+    if (!this.song) return;
+    this.closePop();
+    const R = this.lastResult, wp = this.worstPart(), loop = this.song.loopA != null;
+    const padLine = this.ctx.store.padControl !== false ? `<div class="pop-pads">🥁 Na bateria: <b>prato 2×</b> ${kind === 'end' ? 'toca outra vez' : 'continua'} · <b>timbalão de chão 2×</b> recomeça${wp ? ' · <b>hi-hat 2×</b> treina a parte mais fraca' : ''}</div>` : '';
+    if (kind === 'end' && R) {
+      const stars = starsFor(R.acc), sc = celebrationScore(R.pts, R.acc, R.combo, stars);
+      this.celeb = showCelebration({
+        title: wasConcert ? '🎤 Concerto completo!' : 'Música completa!', sub: this.song.title,
+        acc: R.acc, stars, ...sc,
+        badges: badgesFor({ acc: R.acc, sd: R.sd, mean: R.mean, combo: R.combo, misses: R.misses, newBest: R.newBest }),
+        detailsHtml: (this.afterHtml || '') + (wasConcert ? (this.concertExtra || '') : ''),
+        buttons: [{ id: 'restart', label: '⏮ Outra vez' }, ...(wp ? [{ id: 'worst', label: '🎯 Treinar a parte mais fraca', primary: true }] : []), { id: 'close', label: 'Fechar' }],
+        hint: padLine,
+        onAction: (id) => this.popAction(id),
+      });
+      this.celeb.el.addEventListener('click', (e) => { const w = e.target.closest('[data-w]')?.dataset.w; if (w) { this.closePop(); this.afterAction(w); } });
+      if (!wasConcert) this.concertExtra = '';
+      return;
+    }
+    const title = kind === 'pause' ? '⏸ Em pausa' : kind === 'end' ? 'Fim da música' : '📊 Último resultado';
+    this.r.pop.innerHTML = `<div class="pop-card">
+      <div class="row-between"><div class="pop-h">${title}</div><button class="btn sm ghost" data-pp="close">✕</button></div>
+      <div class="pop-btns">
+        <button class="btn primary xl" data-pp="resume">${kind === 'pause' ? '▶ Continuar' : '▶ Tocar'}</button>
+        <button class="btn" data-pp="restart">⏮ Recomeçar${loop ? ' (no A)' : ''}</button>
+        ${wp ? `<button class="btn" data-pp="worst">🎯 Treinar a parte mais fraca <span class="sub">(${esc(wp.name)})</span></button>` : ''}
+        <button class="btn ghost" data-pp="close">⚙ Ver as opções</button>
       </div>
-      ${prev != null && acc > prev ? '<p class="tip">Novo recorde!</p>' : ''}
-      ${board.length > 1 || (board.length === 1 && board[0].name !== me) ? `<h2>Tabela</h2><ol class="board">${board.map(x => `<li class="${x.name === me ? 'me' : ''}"><span>${esc(x.name)}</span><b>${x.best}%</b></li>`).join('')}</ol>` : ''}
-      <div class="row center"><button class="btn" data-cr="close">Fechar</button><button class="btn primary" data-cr="again">Outra vez</button></div>
+      ${padLine}
+      <div class="pop-after">${this.afterHtml || ''}</div>
     </div>`;
-    this.r.concertRes.classList.remove('hidden');
+    this.r.pop.classList.remove('hidden');
+  }
+  popAction(id) {
+    const s = this.song;
+    if (id === 'close') return this.closePop();
+    if (id === 'resume') return this.countIn(null);
+    if (id === 'restart') return this.countIn(s?.loopA ?? 0);
+    if (id === 'worst') return this.trainWorst();
+  }
+
+  // ------------------------------------------------------------ clique (metrónomo) e kit do Nitro
+  applyClick() {
+    const on = !!this.ctx.store.songClick;
+    this.r.click.checked = on;
+    this.verifyClick = on; this.lastClickK = null;   // músicas sincronizadas por toques
+    this.chartPanel.metI = null;                     // músicas com pauta (ver chart-ui.js)
+    const b = this.host.querySelector('[data-a="metro"]');
+    b.classList.toggle('on', on); b.innerHTML = `🔔<span class="mb-t"> ${on ? 'Clique ligado' : 'Clique'}</span>`;
+  }
+  sendKit(manual) {
+    const k = this.song?.nitroKit;
+    if (!k) return;
+    const ok = this.ctx.input?.sendProgram?.(k);
+    if (manual) this.fb.message(ok ? `Kit ${k} pedido ao Nitro: vê o visor` : 'Liga o módulo por USB primeiro', ok ? 'good' : 'off');
   }
 
   // ------------------------------------------------------------ ciclo
@@ -1050,6 +1207,7 @@ export class Songs {
     if (s.loopA != null && s.loopB != null && v >= s.loopB) {
       this.player.seekTo(s.loopA, true);
       this.lastClickK = null;
+      this.lastCountV = null;   // a contagem nas pistas volta a aparecer antes de cada volta
       // treino de velocidade no loop: sobe a cada volta, ou só quando a volta correu bem
       const mode = s.ramp || 'off', pass = this.chartPanel.passResult();
       // percurso "Aprender": uma volta boa numa secção conta para essa secção (à velocidade atual)

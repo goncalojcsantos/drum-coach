@@ -11,7 +11,7 @@ import { Highway, assignHands } from './highway.js';
 import { judge, diffSpec } from './timing.js';
 import { regen, SIGHT_LEVELS, FILL_LENGTHS, SPEED_KINDS } from './generators.js';
 import { LimbTiming, limbTip } from './insights.js';
-import { FeedbackPanel, PAD_GROUP, fmtMs, starStr, esc, diffSegHtml, sparkline, celebrate } from './ui.js';
+import { FeedbackPanel, PAD_GROUP, fmtMs, starStr, esc, diffSegHtml, sparkline, celebrate, showCelebration, celebrationScore, badgesFor } from './ui.js';
 
 const POINTS = { perfect: 100, good: 70, off: 35, miss: 0 };
 
@@ -229,6 +229,7 @@ export class LessonPlayer {
   }
 
   close() {
+    this.closeCeleb();
     this.stop(false);
     this.active = false;
     this.host.classList.add('hidden');
@@ -561,7 +562,8 @@ export class LessonPlayer {
     }
     this.renderBest();
     this.showResults(res);
-    if (res.mode === 'play' && (res.newBest || (res.stars >= 3 && !res.speed))) celebrate(res.newBest ? 'Novo recorde!' : '★★★');
+    if (res.mode === 'play' && !res.speed) this.celebrateEnd(res);
+    else if (res.mode === 'play' && res.newBest) celebrate('Novo recorde!');
     this.ctx.onLessonDone?.(L.id, res, this.block);
   }
 
@@ -617,7 +619,27 @@ export class LessonPlayer {
     }
     r.classList.remove('hidden');
   }
+  // festa no fim da lição: pontos a subir, estrelas, emblemas; "Ver detalhes" mostra o cartão de resultados por baixo
+  celebrateEnd(res) {
+    const L = this.lesson, sc = celebrationScore(res.pts, res.acc, res.combo, res.stars);
+    const nextBtn = L.gen && !this.block ? { id: 'regen', label: '🎲 Novo padrão', primary: true } : { id: 'next', label: (this.block ? 'Continuar o plano' : 'Próxima lição') + ' ›', primary: res.stars >= 2 };
+    this.celeb = showCelebration({
+      title: res.stars >= 2 ? 'Lição completa!' : 'Fim da lição', sub: `${L.title} · ${res.bpm} BPM`,
+      acc: res.acc, stars: res.stars, ...sc,
+      badges: badgesFor({ acc: res.acc, sd: res.sd, mean: res.mean, combo: res.combo, misses: res.misses, newBest: res.newBest }),
+      buttons: [{ id: 'again', label: '↻ Repetir', primary: res.stars < 2 }, nextBtn, { id: 'close', label: 'Ver detalhes' }],
+      hint: this.ctx.store.padControl !== false ? '🥁 Na bateria: <b>prato 2×</b> repete a lição' : '',
+      onAction: (id) => {
+        this.closeCeleb();
+        if (id === 'again') { this.hideResults(); this.start(); }
+        if (id === 'next') { this.hideResults(); this.ctx.onNext?.(this.lesson.id, this.block); }
+        if (id === 'regen') { this.hideResults(); this.regen(); }
+      },
+    });
+  }
+  closeCeleb() { if (this.celeb) { this.celeb.close(); this.celeb = null; } }
   hideResults() {
+    this.closeCeleb();
     this.r.results.classList.add('hidden');
     if (this.opts.view === 'memory' && this.opts.mode !== 'wait') this.host.querySelector('.notation-card')?.classList.add('memory');
   }

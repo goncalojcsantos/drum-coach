@@ -738,3 +738,66 @@ body.no-padctl .pad-hint { display: none; }
 }
 /* nas músicas, a mini bateria só aparece enquanto se toca (e no Modo TV) */
 body:not(.song-playing):not(.tv) .song-fb-card .kit-view { display: none; }
+
+/* ---------- contagem 3-2-1 antes de a música arrancar ---------- */
+.count-in { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  font: 900 min(38vh, 300px)/1 -apple-system, sans-serif; color: #fff; text-shadow: 0 0 40px rgba(124,92,255,.9), 0 6px 0 rgba(0,0,0,.35); background: radial-gradient(circle, rgba(15,18,32,.55) 0, rgba(15,18,32,.15) 60%, transparent 80%); }
+.count-in.pulse { animation: cntPulse .5s ease-out; }
+@keyframes cntPulse { from { transform: scale(1.6); opacity: 0; } 40% { opacity: 1; } to { transform: scale(1); opacity: 1; } }
+
+/* ---------- janela de pausa / último resultado (músicas) ---------- */
+.song-pop { position: fixed; inset: 0; z-index: 55; background: rgba(8,10,20,.72); display: flex; align-items: flex-start; justify-content: center; padding: 4vh 12px; overflow-y: auto; animation: fadeIn .18s ease-out; }
+.pop-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; width: min(720px, 100%); box-shadow: 0 20px 60px rgba(0,0,0,.5); animation: popIn .22s ease-out; }
+.pop-h { font-size: 22px; font-weight: 800; }
+.pop-btns { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 8px; }
+.pop-btns .btn { font-size: 16px; padding: 12px 16px; }
+.pop-btns .btn.xl { font-size: 20px; padding: 12px 26px; }
+.pop-pads { color: var(--muted); font-size: 13px; margin: 6px 0 10px; }
+.pop-after:empty { display: none; }
+.pop-after { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 10px; }
+body.no-padctl .pop-pads, body.no-padctl .celeb-hint { display: none; }
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes popIn { from { transform: translateY(16px) scale(.97); opacity: 0; } }
+.btn.metro-btn.on { background: var(--accent2); color: #062a33; }
+
+/* ---------- festa no fim de uma música / lição ---------- */
+.celeb { position: fixed; inset: 0; z-index: 58; background: rgba(6,8,16,.78); display: flex; align-items: flex-start; justify-content: center; padding: 3vh 12px; overflow-y: auto; animation: fadeIn .25s ease-out; }
+.celeb-card { position: relative; overflow: hidden; width: min(760px, 100%); background: #1a1c2e; border-radius: 22px; border: 1px solid rgba(255,255,255,.08); padding: 22px 22px 18px; text-align: center; box-shadow: 0 24px 80px rgba(0,0,0,.6); animation: popIn .3s ease-out; }
+.celeb-card > * { position: relative; }
+.celeb-rays { position: absolute !important; left: 50%; top: 150px; width: 1400px; height: 1400px; margin: -700px 0 0 -700px; pointer-events: none; opacity: .5;
+  background: repeating-conic-gradient(from 0deg, rgba(34,211,238,.10) 0deg 9deg, transparent 9deg 22.5deg); animation: raysSpin 26s linear infinite;
+  -webkit-mask-image: radial-gradient(circle, #000 0, transparent 45%); mask-image: radial-gradient(circle, #000 0, transparent 45%); }
+@keyframes raysSpin { to { transform: rotate(360deg); } }
+.celeb-title { font-size: 18px; font-weight: 800; color: var(--muted); letter-spacing: .5px; }
+.celeb-stars { font-size: 64px; line-height: 1.1; height: 76px; display: flex; justify-content: center; align-items: flex-end; gap: 6px; margin-top: 4px; }
+.celeb-stars .cs { color: rgba(255,255,255,.10); transition: color .2s; }
+.celeb-stars .cs1 { font-size: 80px; }
+.celeb-stars .cs.on { color: #facc15; text-shadow: 0 0 24px rgba(250,204,21,.6); animation: starPop .45s cubic-bezier(.2,1.6,.4,1); }
+@keyframes starPop { from { transform: scale(0) rotate(-40deg); } to { transform: scale(1) rotate(0); } }
+.celeb-bar { width: min(260px, 70%); height: 12px; margin: 10px auto 6px; background: rgba(255,255,255,.10); border-radius: 6px; position: relative; overflow: hidden; }
+.celeb-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #facc15, #fde68a); border-radius: 6px; }
+.celeb-bar b { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(15,18,32,.9); }
+.celeb-score { font: 900 italic 64px/1.05 -apple-system, sans-serif; color: #fff; font-variant-numeric: tabular-nums; }
+.celeb-score.acc { color: #67e8f9; }
+.celeb-score.combo { color: #fdba74; }
+.celeb-phase { font-size: 12px; font-weight: 800; letter-spacing: 1px; color: #67e8f9; min-height: 16px; }
+.celeb-acc { font-size: 15px; color: var(--muted); min-height: 20px; margin-top: 4px; }
+.celeb-acc b { color: #fff; font-size: 20px; }
+.celeb-badges { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; min-height: 8px; margin: 8px 0 2px; }
+.cbadge { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--c); animation: starPop .4s cubic-bezier(.2,1.6,.4,1) both; }
+.cbadge span { position: relative; isolation: isolate; width: 50px; height: 46px; display: grid; place-items: center; font-size: 22px; background: var(--c); clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.cbadge span::before { content: ''; position: absolute; inset: 3px; z-index: -1; background: #20233a; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.cbadge small { font-size: 11px; font-weight: 800; letter-spacing: .5px; }
+.celeb-sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.celeb-details { text-align: left; margin-top: 12px; display: grid; gap: 10px; opacity: 0; max-height: 0; overflow: hidden; transition: opacity .4s; }
+.celeb.done .celeb-details { opacity: 1; max-height: none; }
+.celeb-details:empty { display: none; }
+.celeb-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+.celeb-btns .btn { font-size: 16px; padding: 12px 18px; }
+.celeb-hint { color: var(--muted); font-size: 13px; margin-top: 10px; }
+.concert-extra .board { margin: 6px 0 0; }
+@media (max-height: 700px) { .celeb-stars { font-size: 48px; height: 58px; } .celeb-stars .cs1 { font-size: 60px; } .celeb-score { font-size: 48px; } }
+
+/* a tocar: o clique fica só com o ícone e a frase "as opções voltam quando pausas" sai (a pausa abre a janela) */
+:is(body.tv, body.song-playing) .metro-btn .mb-t { display: none; }
+body.song-playing:not(.tv) .where-opts { display: none; }

@@ -147,3 +147,88 @@ export function celebrate(text = '') {
   document.body.appendChild(box);
   setTimeout(() => box.remove(), 3200);
 }
+
+// Ecrã de festa no fim de uma música ou lição (inspirado nos jogos de ritmo): raios a rodar, pontos a subir
+// por fases (notas → bónus de precisão → bónus de sequência), barra com 3 estrelas que aparecem ao passar cada
+// marca, emblemas, e por fim os detalhes e os botões. Tocar no cartão salta a animação.
+// o = { title, sub, acc, stars, base, accBonus, comboBonus, badges:[{icon,label,color}], detailsHtml, buttons:[{id,label,primary}], hint, onAction(id) }
+export function celebrationScore(pts, acc, combo, stars) {
+  const accBonus = Math.round(pts * [0, 0.15, 0.3, 0.5][stars || 0]);
+  const comboBonus = (combo || 0) * 10;
+  return { base: pts || 0, accBonus, comboBonus, total: (pts || 0) + accBonus + comboBonus };
+}
+export function badgesFor({ acc, sd, mean, combo, misses, newBest }) {
+  const b = [];
+  if (newBest) b.push({ icon: '🏆', label: 'RECORDE', color: '#facc15' });
+  if (sd != null && sd <= 22 && acc >= 60) b.push({ icon: '🎯', label: 'FIRME', color: '#22d3ee' });
+  if (mean != null && Math.abs(mean) <= 6 && acc >= 60) b.push({ icon: '⏱', label: 'NO TEMPO', color: '#4ade80' });
+  if (combo >= 32) b.push({ icon: '🔥', label: 'EM CHAMAS', color: '#fb923c' });
+  if (misses === 0 && acc >= 60) b.push({ icon: '💎', label: 'SEM FALHAS', color: '#f472b6' });
+  return b;
+}
+export function showCelebration(o) {
+  document.querySelector('.celeb')?.remove();
+  const STAR_AT = [60, 80, 93];
+  const wrap = el(`<div class="celeb">
+    <div class="celeb-card">
+      <div class="celeb-rays"></div>
+      <div class="celeb-title">${esc(o.title || '')}</div>
+      <div class="celeb-stars">${[0, 1, 2].map(i => `<span class="cs cs${i}">★</span>`).join('')}</div>
+      <div class="celeb-bar"><i></i>${STAR_AT.map(a => `<b style="left:${a}%"></b>`).join('')}</div>
+      <div class="celeb-score">0</div>
+      <div class="celeb-phase">&nbsp;</div>
+      <div class="celeb-acc">&nbsp;</div>
+      <div class="celeb-badges"></div>
+      <div class="celeb-sub">${esc(o.sub || '')}</div>
+      <div class="celeb-details">${o.detailsHtml || ''}</div>
+      <div class="celeb-btns">${(o.buttons || []).map(b => `<button class="btn ${b.primary ? 'primary' : ''}" data-cb="${b.id}">${b.label}</button>`).join('')}</div>
+      ${o.hint ? `<div class="celeb-hint">${o.hint}</div>` : ''}
+    </div></div>`);
+  document.body.appendChild(wrap);
+  const q = (s) => wrap.querySelector(s);
+  const scoreEl = q('.celeb-score'), phaseEl = q('.celeb-phase'), fill = q('.celeb-bar i');
+  const acc = Math.round(o.acc || 0), stars = o.stars || 0;
+  const phases = [
+    { add: o.base || 0, label: 'PONTOS DAS NOTAS', cls: '' },
+    { add: o.accBonus || 0, label: 'BÓNUS DE PRECISÃO', cls: 'acc' },
+    { add: o.comboBonus || 0, label: 'BÓNUS DE SEQUÊNCIA', cls: 'combo' },
+  ].filter((p, i) => i === 0 || p.add > 0);
+  const total = phases.reduce((a, p) => a + p.add, 0);
+  let shown = 0, lit = 0, done = false;
+  const setBar = (frac) => {
+    const pct = Math.min(acc, frac * acc);
+    fill.style.width = pct + '%';
+    while (lit < stars && pct >= STAR_AT[lit] - 0.01) { q('.cs' + lit).classList.add('on'); lit++; }
+  };
+  const finish = () => {
+    if (done) return; done = true;
+    shown = total; scoreEl.textContent = total.toLocaleString('pt-PT'); scoreEl.className = 'celeb-score';
+    phaseEl.innerHTML = '&nbsp;'; setBar(1);
+    for (let i = 0; i < stars; i++) q('.cs' + i).classList.add('on');
+    q('.celeb-acc').innerHTML = `<b>${acc}%</b> de precisão`;
+    q('.celeb-badges').innerHTML = (o.badges || []).map((b, i) => `<div class="cbadge" style="--c:${b.color};animation-delay:${i * 0.15}s"><span>${b.icon}</span><small>${b.label}</small></div>`).join('');
+    wrap.classList.add('done');
+    if (stars >= 2 || o.badges?.some(b => b.label === 'RECORDE')) celebrate();
+  };
+  // animação: cada fase demora ~1 s, com uma pausa curta entre fases
+  let pi = 0, t0 = null, from = 0;
+  const step = (ts) => {
+    if (done) return;
+    if (!phases.length || pi >= phases.length) return finish();
+    if (t0 == null) { t0 = ts; from = shown; phaseEl.textContent = phases[pi].label; scoreEl.className = 'celeb-score ' + phases[pi].cls; }
+    const k = Math.min(1, (ts - t0) / 1000), e = 1 - Math.pow(1 - k, 3);
+    shown = Math.round(from + phases[pi].add * e);
+    scoreEl.textContent = shown.toLocaleString('pt-PT');
+    setBar(total ? shown / total : 1);
+    if (k >= 1) { pi++; t0 = null; setTimeout(() => requestAnimationFrame(step), 350); return; }
+    requestAnimationFrame(step);
+  };
+  setTimeout(() => requestAnimationFrame(step), 450);
+  wrap.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cb]');
+    if (!done && !b) return finish();
+    if (b) o.onAction?.(b.dataset.cb, e);
+    else if (e.target === wrap) o.onAction?.('close', e);
+  });
+  return { el: wrap, close: () => wrap.remove(), finish, setDetails: (html) => { q('.celeb-details').innerHTML = html; } };
+}

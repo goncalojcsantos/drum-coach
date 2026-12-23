@@ -17,7 +17,8 @@ const ICON_PIECES = {
 // pista (índice de LANES) → peças a realçar
 const LANE_PIECES = { 0: ['crash'], 1: ['ride'], 2: ['hh'], 3: ['hhPedal', 'hh'], 4: ['tom1'], 5: ['tom2'], 6: ['tom3'], 7: ['snare'], 8: ['kick'] };
 
-export const HAND_COLOR = { R: '#f59e0b', L: '#22d3ee' };
+// cor por membro: direita laranja, esquerda azul-claro, pés roxo
+export const HAND_COLOR = { R: '#f59e0b', L: '#22d3ee', F: '#a78bfa' };
 const GRADE_COLOR = { perfect: '#4ade80', good: '#facc15', off: '#f87171', miss: '#6b7194' };
 const FEET = new Set(['kick', 'hhPedal']);
 const CYMBALS = new Set(['hhClosed', 'hhOpen', 'ride', 'crash']);
@@ -94,17 +95,37 @@ export class Highway {
     const laneOf = (pad) => lanes.indexOf(PAD[pad]?.lane);
     void rate;
 
-    // fundo das pistas e rótulos com ícone do kit
+    // próximas notas por tocar (para a mini bateria e para acender o nome da pista)
+    let nextT = Infinity;
+    for (const n of notes) if (!n.res && n.t >= now - 40 && n.t < nextT) nextT = n.t;
+    const next = nextT < Infinity ? { t: nextT, pads: notes.filter(n => !n.res && Math.abs(n.t - nextT) < 25).map(n => n.pad) } : null;
+    const nextLanes = new Set(next ? next.pads.map(laneOf) : []);
+    const nextA = next ? Math.max(0.25, Math.min(1, 1 - (next.t - now) / 1200)) : 0;
+    const flash = new Map();   // pista → nota da pancada mais recente (≤ 300 ms)
+    for (const ht of hits) if (!ht.ghost && now - ht.t >= 0 && now - ht.t < 300) flash.set(laneOf(ht.pad), ht);
+
+    // fundo das pistas e rótulos com ícone do kit (o rótulo acende como a mini bateria)
     for (let i = 0; i < nL; i++) {
       const y = i * laneH;
       c.fillStyle = i % 2 ? '#1d2138' : '#222744';
       c.fillRect(labelW, y, w - labelW, laneH);
       c.fillStyle = '#181b2e';
       c.fillRect(0, y, labelW - 2, laneH);
+      const lcol = PAD[Object.keys(PAD).find(k => PAD[k].lane === lanes[i])]?.color || '#fff';
+      if (nextLanes.has(i)) {
+        c.globalAlpha = nextA * 0.45; c.fillStyle = lcol; c.fillRect(0, y, labelW - 2, laneH);
+        c.globalAlpha = nextA; c.strokeStyle = lcol; c.lineWidth = 2; c.strokeRect(1, y + 1, labelW - 4, laneH - 2);
+        c.globalAlpha = 1;
+      }
+      const fl = flash.get(i);
+      if (fl) {
+        c.globalAlpha = 1 - (now - fl.t) / 300; c.strokeStyle = GRADE_COLOR[fl.grade] || '#f87171'; c.lineWidth = 3;
+        c.strokeRect(1.5, y + 1.5, labelW - 5, laneH - 3); c.globalAlpha = 1;
+      }
       c.fillStyle = 'rgba(255,255,255,.05)';
       c.fillRect(0, y + laneH - 1, w, 1);
       this.icon(c, 6, y + (laneH - Math.min(40, laneH - 6)) / 2, Math.min(40, laneH - 6), lanes[i]);
-      c.fillStyle = '#aeb4d6';
+      c.fillStyle = nextLanes.has(i) ? '#fff' : '#aeb4d6';
       c.font = `600 ${laneH >= 38 ? 12 : 11}px -apple-system, sans-serif`;
       c.textAlign = 'left'; c.textBaseline = 'middle';
       c.fillText(LANES[lanes[i]].toUpperCase(), 6 + Math.min(40, laneH - 6) * 1.28 + 6, y + laneH / 2);
@@ -118,13 +139,7 @@ export class Highway {
       c.fillRect(xx - (b.bar ? 1 : 0.5), 0, b.bar ? 2 : 1, h);
     }
 
-    // próximas notas por tocar (para a mini bateria)
-    let nextT = Infinity;
-    for (const n of notes) if (!n.res && n.t >= now - 40 && n.t < nextT) nextT = n.t;
-    const next = nextT < Infinity ? { t: nextT, pads: notes.filter(n => !n.res && Math.abs(n.t - nextT) < 25).map(n => n.pad) } : null;
-
     // notas
-    const big = laneH >= 30;
     for (const n of notes) {
       const xx = x(n.t);
       if (xx < labelW - 20 || xx > w + 20) continue;
@@ -134,7 +149,7 @@ export class Highway {
       const nh = Math.min(30, laneH - 10) * (ghost ? 0.55 : 1);
       const nw = acc ? 19 : ghost ? 11 : 15;
       const y = lane * laneH + (laneH - nh) / 2;
-      const base = this.colorBy === 'hand' && n.hand ? HAND_COLOR[n.hand] : (PAD[n.pad]?.color || '#ccc');
+      const base = this.colorBy === 'hand' ? (n.hand ? HAND_COLOR[n.hand] : FEET.has(n.pad) ? HAND_COLOR.F : (PAD[n.pad]?.color || '#ccc')) : (PAD[n.pad]?.color || '#ccc');
       const done = n.res && n.res !== 'next';
       c.globalAlpha = done ? 0.32 : 1;
       c.fillStyle = n.res === 'miss' ? GRADE_COLOR.miss : base;
@@ -153,10 +168,6 @@ export class Highway {
       }
       if (acc && !done) { c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(xx - nw / 2 + 2, y + 2, nw - 4, 3); }
       if (n.pad === 'hhOpen') { c.strokeStyle = done ? 'rgba(255,255,255,.5)' : '#111'; c.lineWidth = 1.6; c.beginPath(); c.arc(xx, y + nh / 2, Math.min(4.5, nh / 4), 0, Math.PI * 2); c.stroke(); }
-      else if (big && n.hand && !done && this.colorBy === 'hand' && !ghost) {
-        c.fillStyle = 'rgba(0,0,0,.65)'; c.font = '700 11px -apple-system, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.fillText(n.hand === 'R' ? 'D' : 'E', xx, y + nh / 2 + 0.5);
-      }
     }
 
     // onde as pancadas caíram
@@ -173,6 +184,22 @@ export class Highway {
       if (!ht.grade) { c.strokeStyle = '#0b0d18'; c.lineWidth = 1; c.stroke(); }
     }
 
+    // brilho na linha do "agora" quando acertas: verde (no tempo) maior, amarelo (quase) mais pequeno
+    for (const ht of hits) {
+      if (ht.ghost || (ht.grade !== 'perfect' && ht.grade !== 'good')) continue;
+      const age = now - ht.t;
+      if (age < 0 || age > 450) continue;
+      const lane = laneOf(ht.pad);
+      if (lane < 0) continue;
+      const k = age / 450, yc = lane * laneH + laneH / 2, perfect = ht.grade === 'perfect';
+      const r = (perfect ? laneH * 0.9 : laneH * 0.55) * (0.6 + k * 0.8);
+      const g = c.createRadialGradient(hitX, yc, 0, hitX, yc, r);
+      const rgb = perfect ? '74,222,128' : '250,204,21';
+      g.addColorStop(0, `rgba(${rgb},${(1 - k) * 0.9})`); g.addColorStop(1, `rgba(${rgb},0)`);
+      c.fillStyle = g; c.fillRect(hitX - r, yc - r, r * 2, r * 2);
+      if (perfect) { c.strokeStyle = `rgba(${rgb},${1 - k})`; c.lineWidth = 2.5; c.beginPath(); c.arc(hitX, yc, Math.min(laneH / 2 - 2, 6 + k * laneH * 0.5), 0, Math.PI * 2); c.stroke(); }
+    }
+
     // contagem (ex.: 3-2-1 antes de o loop recomeçar)
     if (this.overlay) {
       c.font = `900 ${Math.min(120, h * 0.7)}px -apple-system, sans-serif`;
@@ -185,6 +212,15 @@ export class Highway {
     c.fillStyle = '#22d3ee';
     c.fillRect(hitX - 1.5, 0, 3, h);
     c.beginPath(); c.moveTo(hitX - 8, 0); c.lineTo(hitX + 8, 0); c.lineTo(hitX, 10); c.closePath(); c.fill();
+    // legenda das cores (já não há letras nas notas)
+    if (this.colorBy === 'hand') {
+      const items = [['Direita', HAND_COLOR.R], ['Esquerda', HAND_COLOR.L], ['Pés', HAND_COLOR.F]];
+      c.font = '600 10px -apple-system, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left';
+      const widths = items.map(([t]) => c.measureText(t).width + 18), tw = widths.reduce((a, b) => a + b, 0) + 6;
+      let lx = w - tw - 4;
+      c.fillStyle = 'rgba(12,14,26,.72)'; this.rect(c, lx - 2, 3, tw, 16, 6); c.fill();
+      items.forEach(([t, col], i) => { c.fillStyle = col; this.rect(c, lx + 4, 7, 9, 8, 2); c.fill(); c.fillStyle = '#c9cde6'; c.fillText(t, lx + 16, 11.5); lx += widths[i]; });
+    }
     this.kit?.draw(now, next, hits.filter(ht => !ht.ghost));
   }
 
