@@ -536,6 +536,10 @@ body.song-playing .song-controls .sc-loop, body.song-playing .song-controls .sc-
 body.song-playing .learn-btn, body.song-playing .concert-btn, body.song-playing .sc-transport > .adv-only,
 body.song-playing .song-fb-card .tip, body.song-playing .song-after, body.song-playing .learn-card,
 body.song-playing .chart-card .chart-head, body.song-playing .chart-card .chart-sync, body.song-playing .chart-card [data-r="cmsg"] { display: none !important; }
+.where-opts { display: none; font-size: 13px; color: var(--muted); text-align: center; }
+.where-opts span { display: none; }
+body.song-playing .where-opts, body.tv .where-opts { display: block; }
+body.song-playing:not(.tv) .wo-play, body.tv .wo-tv { display: inline; }
 .help-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
 .help-line .pad-hint { margin: 0; }
 

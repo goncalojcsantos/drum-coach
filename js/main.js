@@ -22,7 +22,7 @@ import { cloud, cloudConfigured } from './cloud.js';
 const errRing = [];
 window.addEventListener('error', (e) => { errRing.push(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}`); if (errRing.length > 10) errRing.shift(); });
 window.addEventListener('unhandledrejection', (e) => { errRing.push('promise: ' + String(e.reason?.message || e.reason).slice(0, 200)); if (errRing.length > 10) errRing.shift(); });
-const VERSION = '2026.12.23g';
+const VERSION = '2026.12.23h';
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas

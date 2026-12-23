@@ -142,6 +142,7 @@ export class Songs {
               <div class="seg rates" data-r="rates">${RATES.map(r => `<button data-v="${r}">${Math.round(r * 100)}%</button>`).join('')}</div>
               <span class="adv-only"><span class="lbl">Exigência</span>${diffSegHtml(this.ctx.store.difficulty)}</span>
             </div>
+            <div class="where-opts"><span class="wo-play">⏸ As opções voltam quando pausas</span><span class="wo-tv">⚙ Para mudar opções, sai do Modo TV</span></div>
             <div class="help-line"><div class="pad-hint">🥁 Na bateria: <b>prato 2×</b> começa · <b>crash + ride juntos</b> pára · <b>timbalão de chão 2×</b> volta ao início (ou ao A)<button class="btn sm ghost" data-guide="padControl">❓</button></div>
               <button class="btn sm ghost" data-guide="songTools">❓ O que faz cada botão?</button></div>
             <div class="row sc-loop">
