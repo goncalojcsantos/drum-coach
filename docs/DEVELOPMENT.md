@@ -49,7 +49,7 @@ Test changes on the real device when you can. Desktop Chrome supports Web MIDI a
 
 **Offline** (`sw.js`). Network-first service worker for the app's own files, so it still opens without internet. YouTube and chart downloads need a connection. Add new `js/*.js` files to its `SHELL` list.
 
-**YouTube search** (`YOUTUBE.apiKey` in `cloud-config.js`). Empty by default: the Procurar button then matches the ready songs and opens a YouTube search in a new tab. With a YouTube Data API v3 key (restrict it to your Pages address and to that API), results appear inside the app. Each search costs about 100 units of the free 10,000/day quota.
+**YouTube search** (`YOUTUBE.apiKey` in `cloud-config.js`). Empty by default: the Procurar button then matches the ready songs and opens a YouTube search in a new tab. With a YouTube Data API v3 key (restrict it to your Pages address and to that API), results appear inside the app. Each search costs about 100 units of the free 10,000/day quota. The key in this repo only works from `goncalojcsantos.github.io/drum-coach/`, so a fork must create its own key (or set it to `''`).
 
 ## Content rules
 

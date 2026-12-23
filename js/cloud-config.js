@@ -10,5 +10,5 @@ export const FIREBASE = {
 // pesquisa no YouTube e o link copia-se de lá. Com uma chave da "YouTube Data API v3" (Google Cloud,
 // restrita ao endereço da app), os resultados aparecem na própria app. Ver docs/DEVELOPMENT.md.
 export const YOUTUBE = {
-  apiKey: '',
+  apiKey: 'AIzaSyDSY0T-qrzgH9FYwJlFBwQ6L2UrWTP89Y8',
 };
