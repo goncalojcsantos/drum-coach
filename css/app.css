@@ -344,7 +344,6 @@ td.what { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
 .song-top { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }   /* o vídeo é só a referência: pequeno */
 .song-top .player-card { display: flex; align-items: center; }
 .song-top .yt-wrap { max-height: 26vh; width: auto; height: 26vh; margin: 0 auto; }
-body.song-playing .song-top .yt-wrap { height: 18vh; }
 .song-top .player-card { justify-content: center; }
 .song-fb-card .judge-word { font-size: 30px; }
 .song-fb-card .stat-v { font-size: 20px; }
@@ -484,64 +483,69 @@ a.btn, label.btn { display: inline-block; text-decoration: none; }
 .song-controls.has-chart .sc-sync, .song-controls.has-chart .sync-msg { display: none; }
 .lvl-pick { display: flex; align-items: center; gap: 6px; }
 
-/* Modo TV (iPad ligado à televisão por HDMI): sem menu; em cima vídeo | avaliação | comandos essenciais; em baixo mapa, secções, pauta e pistas.
-   Todas as peças têm lugar fixo na grelha (o que não tem lugar fica escondido), para nada empurrar a pauta para fora do ecrã. */
+/* Ecrã compacto: Modo TV (iPad na televisão) e "a tocar" (enquanto a música toca) usam a mesma grelha:
+   em cima vídeo pequeno | avaliação | comandos de tocar; em baixo mapa (+ cores), secções/pontuação, pauta e pistas.
+   Todas as peças têm lugar fixo (o que não tem lugar fica escondido), para nada empurrar as pistas para fora do ecrã.
+   Diferença: no Modo TV fica a barra do título (para sair do Modo TV); a tocar, as opções voltam quando se pausa. */
 .tv-btn { margin-left: auto; flex: none; }
 .tv-btn.on { background: var(--accent); color: #fff; }
-body.tv .topbar { display: none; }
-body.tv #view-songs { padding: 6px 10px; overflow: hidden; }
-body.tv .song-main { height: calc(100vh - 12px - env(safe-area-inset-top)); height: calc(100dvh - 12px - env(safe-area-inset-top)); display: grid; gap: 6px;
-  grid-template-columns: auto minmax(0, 1fr) minmax(170px, 230px); grid-template-rows: auto auto auto auto auto minmax(0, 1fr); }
-body.tv .song-main > * { margin: 0; min-width: 0; }
+:is(body.tv, body.song-playing) .topbar { display: none; }
+:is(body.tv, body.song-playing) #view-songs { padding: 6px 10px; overflow: hidden; }
+:is(body.tv, body.song-playing) .song-main { height: calc(100vh - 12px - env(safe-area-inset-top)); height: calc(100dvh - 12px - env(safe-area-inset-top)); display: grid; gap: 6px;
+  grid-template-columns: auto minmax(0, 1fr) minmax(170px, 240px); grid-template-rows: auto auto auto auto auto minmax(0, 1fr); }
+:is(body.tv, body.song-playing) .song-main > * { margin: 0; min-width: 0; }
 body.tv .song-bar { grid-column: 1 / -1; grid-row: 1; }
 body.tv .song-bar-title { font-size: 20px; }
-body.tv .song-top { display: contents; }
-body.tv .song-top .player-card { grid-column: 1; grid-row: 2; padding: 4px; }
-body.tv .song-top .yt-wrap { height: 17vh; width: auto; max-height: none; aspect-ratio: 16 / 9; }
-body.tv .song-fb-card { grid-column: 2; grid-row: 2; padding: 6px 10px; gap: 4px; justify-content: center; max-height: calc(17vh + 10px); overflow-y: auto; }
-body.tv .song-fb-card .beat-dots { margin: 2px 0; }
-body.tv .song-fb-card .judge-word { font-size: 30px; }
-body.tv .song-fb-card .stat-v { font-size: 20px; }
-/* Modo TV: avaliação numa grelha compacta: palavra | barra do tempo, e os números por baixo */
-body.tv .song-fb-card .beat-dots, body.song-playing .song-fb-card .beat-dots { display: none; }
-body.tv .song-fb-card [data-r="fb"], body.song-playing .song-fb-card [data-r="fb"] { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: center; }
-body.tv .song-fb-card [data-r="fb"] .stats, body.song-playing .song-fb-card [data-r="fb"] .stats { grid-column: 1 / -1; margin: 0; gap: 6px; }
-body.tv .song-fb-card .stat, body.song-playing .song-fb-card .stat { padding: 2px 4px; }
-body.tv .song-fb-card .stat-l, body.song-playing .song-fb-card .stat-l { font-size: 11px; }
-body.tv .song-fb-card .meter, body.song-playing .song-fb-card .meter { margin: 0; }
 body.song-playing:not(.tv) .song-bar { display: none; }
-body.song-playing:not(.tv) .song-fb-card { padding: 8px 12px; justify-content: center; }
-body.tv .song-controls { grid-column: 3; grid-row: 2; padding: 8px; display: flex; flex-direction: column; justify-content: center; gap: 6px; max-height: calc(17vh + 10px); overflow-y: auto; }
-body.tv .song-controls .row { margin-top: 0; flex-wrap: wrap; gap: 6px; justify-content: center; }
-body.tv .song-controls .btn { padding: 8px 10px; font-size: 15px; }
-body.tv .song-controls .btn.xl { padding: 8px 18px; }
-body.tv .song-controls .row > * { margin-left: 0; }
-body.tv .song-controls .time { min-width: 0; font-size: 15px; }
-/* no Modo TV só ficam os comandos de tocar: o resto muda-se fora do Modo TV */
-body.tv .song-controls .sc-loop, body.tv .song-controls .sc-sync, body.tv .song-controls .sync-msg, body.tv .help-line,
-body.tv .learn-btn, body.tv .concert-btn, body.tv .sc-transport > .adv-only, body.tv .sc-transport .lbl, body.tv [data-a="back5"], body.tv [data-a="fwd5"],
-body.tv .song-fb-card .tip, body.tv .learn-card { display: none !important; }
+:is(body.tv, body.song-playing) .song-top { display: contents; }
+:is(body.tv, body.song-playing) .song-top .player-card { grid-column: 1; grid-row: 2; padding: 4px; display: block; }
+:is(body.tv, body.song-playing) .song-top .yt-wrap { height: 17vh; width: auto; max-height: none; aspect-ratio: 16 / 9; }
+:is(body.tv, body.song-playing) .song-fb-card { grid-column: 2; grid-row: 2; padding: 6px 10px; gap: 4px; justify-content: center; max-height: calc(17vh + 10px); overflow-y: auto; }
+:is(body.tv, body.song-playing) .song-fb-card .judge-word { font-size: 30px; }
+:is(body.tv, body.song-playing) .song-fb-card .stat-v { font-size: 20px; }
+/* avaliação compacta: palavra | barra do tempo, e os números por baixo */
+:is(body.tv, body.song-playing) .song-fb-card .beat-dots { display: none; }
+:is(body.tv, body.song-playing) .song-fb-card [data-r="fb"] { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: center; }
+:is(body.tv, body.song-playing) .song-fb-card [data-r="fb"] .stats { grid-column: 1 / -1; margin: 0; gap: 6px; }
+:is(body.tv, body.song-playing) .song-fb-card .stat { padding: 2px 4px; }
+:is(body.tv, body.song-playing) .song-fb-card .stat-l { font-size: 11px; }
+:is(body.tv, body.song-playing) .song-fb-card .meter { margin: 0; }
+:is(body.tv, body.song-playing) .song-controls { grid-column: 3; grid-row: 2; padding: 8px; display: flex; flex-direction: column; justify-content: center; gap: 6px; max-height: calc(17vh + 10px); overflow-y: auto; }
+:is(body.tv, body.song-playing) .song-controls .row { margin-top: 0; flex-wrap: wrap; gap: 6px; justify-content: center; }
+:is(body.tv, body.song-playing) .song-controls .btn { padding: 8px 10px; font-size: 15px; }
+:is(body.tv, body.song-playing) .song-controls .btn.xl { padding: 8px 18px; }
+:is(body.tv, body.song-playing) .song-controls .row > * { margin-left: 0; }
+:is(body.tv, body.song-playing) .song-controls .time { min-width: 0; font-size: 15px; }
+/* só ficam os comandos de tocar */
+:is(body.tv, body.song-playing) .song-controls .sc-loop, :is(body.tv, body.song-playing) .song-controls .sc-sync, :is(body.tv, body.song-playing) .song-controls .sync-msg, :is(body.tv, body.song-playing) .help-line,
+:is(body.tv, body.song-playing) .learn-btn, :is(body.tv, body.song-playing) .concert-btn, :is(body.tv, body.song-playing) .sc-transport > .adv-only, :is(body.tv, body.song-playing) .sc-transport .lbl, :is(body.tv, body.song-playing) [data-a="back5"], :is(body.tv, body.song-playing) [data-a="fwd5"],
+:is(body.tv, body.song-playing) .song-fb-card .tip, :is(body.tv, body.song-playing) .learn-card { display: none !important; }
+body.song-playing .song-after { display: none !important; }
 /* sem pauta: o cartão de procura ocupa a parte de baixo */
-body.tv .chart-card:not(.hidden):not(.with-chart) { grid-column: 1 / -1; grid-row: 3 / 7; min-height: 0; overflow-y: auto; }
+:is(body.tv, body.song-playing) .chart-card:not(.hidden):not(.with-chart) { grid-column: 1 / -1; grid-row: 3 / 7; min-height: 0; overflow-y: auto; }
 /* com pauta: os filhos entram na grelha com lugar fixo */
-body.tv .chart-card.with-chart:not(.hidden) { display: contents; }
-body.tv .chart-card.with-chart > * { display: none; }
-body.tv .chart-card.with-chart > .chart-map { display: block; grid-column: 1 / -1; grid-row: 3; height: 30px; margin: 0; }
-body.tv .chart-card.with-chart > .sec-bar:not(:empty) { display: flex; grid-column: 1 / -1; grid-row: 4; margin: 0; }
-body.tv .chart-card.with-chart > .chart-nt { display: block; grid-column: 1 / -1; grid-row: 5; margin: 0; }
-body.tv .chart-card.with-chart > .chart-hw { display: block; grid-column: 1 / -1; grid-row: 6; margin: 0; height: 100% !important; min-height: 100px; align-self: stretch; }
-
-/* A tocar (fora do Modo TV): só o essencial; ao pausar, as opções voltam */
-body.song-playing .song-controls .sc-loop, body.song-playing .song-controls .sc-sync, body.song-playing .song-controls .sync-msg, body.song-playing .help-line,
-body.song-playing .learn-btn, body.song-playing .concert-btn, body.song-playing .sc-transport > .adv-only,
-body.song-playing .song-fb-card .tip, body.song-playing .song-after, body.song-playing .learn-card,
-body.song-playing .chart-card .chart-head, body.song-playing .chart-card .chart-sync, body.song-playing .chart-card [data-r="cmsg"] { display: none !important; }
+:is(body.tv, body.song-playing) .chart-card.with-chart:not(.hidden) { display: contents; }
+:is(body.tv, body.song-playing) .chart-card.with-chart > * { display: none; }
+:is(body.tv, body.song-playing) .chart-card.with-chart > .chart-map { display: block; grid-column: 1 / -1; grid-row: 3; height: 34px; margin: 0; }
+:is(body.tv, body.song-playing) .chart-card.with-chart > .chart-strip { display: flex; grid-column: 1 / -1; grid-row: 4; margin: 0; }
+:is(body.tv, body.song-playing) .chart-card.with-chart > .chart-nt:not(.hidden) { display: block; grid-column: 1 / -1; grid-row: 5; margin: 0; }
+:is(body.tv, body.song-playing) .chart-card.with-chart > .chart-hw:not(.hidden) { display: block; grid-column: 1 / -1; grid-row: 6; margin: 0; height: 100% !important; min-height: 100px; align-self: stretch; }
+/* só pauta: a pauta fica com o espaço todo */
+:is(body.tv, body.song-playing) .chart-card.with-chart > .chart-nt.only { grid-row: 5 / 7; }
 .where-opts { display: none; font-size: 13px; color: var(--muted); text-align: center; }
 .where-opts span { display: none; }
-body.song-playing .where-opts, body.tv .where-opts { display: block; }
+:is(body.tv, body.song-playing) .where-opts { display: block; }
 body.song-playing:not(.tv) .wo-play, body.tv .wo-tv { display: inline; }
 .help-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
 .help-line .pad-hint { margin: 0; }
+/* linha por baixo do mapa: secções à esquerda; compasso, pontuação e legenda das cores à direita */
+.chart-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 6px 0 2px; }
+.chart-strip .sec-bar { margin: 0; }
+.chart-strip .chart-bar { margin-left: auto; font-size: 13px; color: var(--muted); padding: 0; }
+.chart-strip .chart-bar b { color: var(--text); font-size: 15px; }
+.heat-legend { font-size: 12px; color: var(--muted); display: none; gap: 8px; }
+.heat-legend.on { display: inline-flex; }
+.heat-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 3px; vertical-align: -1px; }
 
 /* sincronização na nuvem */
 .code-in { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; text-transform: uppercase; letter-spacing: 1px; }

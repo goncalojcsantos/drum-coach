@@ -2,6 +2,7 @@
 //   parado:  prato de ataque 2× (em 1 s)      → começar
 //            timbalão de chão 2× (em 1 s)     → voltar ao início (ou ao ponto A do loop)
 //   a tocar: crash + ride ao mesmo tempo     → parar (só se a música/lição não pedir esses pratos nesse momento)
+//            timbalão de chão 2× (músicas)    → voltar ao ponto A (só se a pauta não tiver timbalão de chão nesse momento)
 // Parado não há música, por isso os gestos de começar/voltar nunca se confundem com o que se está a tocar.
 // A tocar, quem usa isto (main.js) decide com musicExpects() se o crash + ride faz parte da música e, se fizer, ignora.
 export class PadControl {
@@ -14,7 +15,9 @@ export class PadControl {
     this.last[pad] = t;
     if (playing) {
       const other = pad === 'crash' ? this.last.ride : pad === 'ride' ? this.last.crash : null;
-      if (other != null && Math.abs(t - other) < 70) { this.last.crash = this.last.ride = null; this.onAction?.('stop', Math.min(t, other)); }
+      if (other != null && Math.abs(t - other) < 70) { this.last.crash = this.last.ride = null; this.onAction?.('stop', Math.min(t, other)); return; }
+      // a tocar, timbalão de chão 2× → voltar ao ponto A (só nas músicas, e só se a pauta não tiver timbalão de chão aí)
+      if (pad === 'tom3' && prev != null && t - prev >= 60 && t - prev <= 1000) { this.last.tom3 = null; this.onAction?.('restart', t, prev); }
       return;
     }
     if (prev == null || t - prev > 1000 || t - prev < 60) return;

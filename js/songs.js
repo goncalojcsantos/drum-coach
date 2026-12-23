@@ -450,6 +450,7 @@ export class Songs {
     const playBtn = this.host.querySelector('[data-a="play"]');
     playBtn.textContent = st === 1 ? '❚❚' : '▶';
     if (st === 1 || st === 2 || st === 0) this.setPlaying(st === 1 && this.visible);
+    if ((st === 2 || st === 0) && this.song?.barHeat) this.saveSongs();   // guarda as cores dos compassos
     if (st === 1 && !this.replaying && !this.rec) this.recStart();
     if ((st === 2 || st === 0) && !this.replaying) this.recStop();
     if (this.replaying && (st === 2 || st === 0)) this.replayEnd();

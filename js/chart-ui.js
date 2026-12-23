@@ -57,6 +57,8 @@ export class ChartPanel {
     if (this.chart) this.assignChartHands();
     this.computeTimes();
     this.barRes = new Map();
+    this.view = 'highway';   // ao entrar numa música: só pistas (a pauta escolhe-se no topo da pauta)
+    this.passBar = new Map(); this.hitLog = []; this.prevHits = [];
     this.render();
     this.fetchSections();
   }
@@ -234,8 +236,10 @@ export class ChartPanel {
       </div>
       <div class="sync-msg" data-r="cmsg"></div>
       <canvas class="chart-map" data-r="cmap" title="Toca num compasso para saltar para lá; arrasta para repetir uma parte"></canvas>
-      <div class="sec-bar" data-r="secs"></div>
-      <div class="notation-card chart-nt"><div class="chart-bar sub" data-r="cbar"></div><div data-r="cnt"></div></div>
+      <div class="chart-strip"><div class="sec-bar" data-r="secs"></div>
+        <span class="heat-legend" data-r="hleg"><span><i style="background:#34d399"></i>bem</span><span><i style="background:#facc15"></i>quase</span><span><i style="background:#f87171"></i>treinar</span></span>
+        <div class="chart-bar" data-r="cbar"></div></div>
+      <div class="notation-card chart-nt"><div data-r="cnt"></div></div>
       <canvas class="highway chart-hw" data-r="chw"></canvas>`;
     this.r = {};
     this.host.querySelectorAll('[data-r]').forEach(e => this.r[e.dataset.r] = e);
@@ -264,6 +268,7 @@ export class ChartPanel {
     if (!this.r) return;
     this.r.cview.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === this.view));
     this.host.querySelector('.chart-nt').classList.toggle('hidden', this.view === 'highway');
+    this.host.querySelector('.chart-nt').classList.toggle('only', this.view === 'notation');
     this.r.chw.classList.toggle('hidden', this.view === 'notation');
     this.hw?.fit();
     this.pageKey = null;
@@ -586,6 +591,10 @@ export class ChartPanel {
     const r = this.barRes.get(bar) || { pts: 0, n: 0 };
     r.pts += pts; r.n++;
     this.barRes.set(bar, r);
+    // volta atual deste compasso → cor no mapa (substitui a da volta anterior)
+    const pb = (this.passBar ||= new Map()).get(bar) || { pts: 0, n: 0 };
+    pb.pts += pts; pb.n++; this.passBar.set(bar, pb);
+    const h = this.heat(); if (h) h[bar] = Math.round(pb.pts / pb.n);
   }
 
   logHit(v, pad, grade) {
@@ -646,6 +655,10 @@ export class ChartPanel {
     // saltos (seek, loop): recomeça a contagem dessa parte
     if (this.lastV != null && (v < this.lastV - 0.08 || v > this.lastV + 1.5)) {
       for (const k of [...this.res.keys()]) if (this.vt[k] >= v - 0.05) this.res.delete(k);
+      const old = (this.hitLog || []).filter(h => h.v >= v - 0.05);
+      this.hitLog = (this.hitLog || []).filter(h => h.v < v - 0.05);
+      this.prevHits = old.slice(-120);
+      this.passBar = new Map();
       this.sweepI = this.lowerBound(v - 0.02);
       this.listenI = null;
       this.pageKey = null;
@@ -655,7 +668,10 @@ export class ChartPanel {
     const nudge = (this.song.chartNudge || 0) / 1000;
     const c = chartOf(this.song.chartSync, v - nudge);
     this.drawPage(c);
-    this.curBar = c != null ? this.chart.barAt(this.chart.tickOf(Math.max(0, c))) : null;
+    const nb = c != null ? this.chart.barAt(this.chart.tickOf(Math.max(0, c))) : null;
+    if (nb != null && nb !== this.curBar && clock.playing) (this.passBar ||= new Map()).set(nb, { pts: 0, n: 0 });
+    this.curBar = nb;
+    this.drawStatus();
     if (this.secList?.length && c != null) {
       const bar = this.curBar;
       const i = this.secList.findIndex(x => bar >= x.a && bar <= x.b);
@@ -709,11 +725,22 @@ export class ChartPanel {
     }
     const f = (tick - pg.tick0) / pg.stepT;
     this.notation.setPlayhead(c < ch.notes[0].sec - 0.05 && pg.start === 0 && tick < pg.tick0 ? null : Math.max(0, Math.min(pg.compiled.steps - 0.01, f)));
-    const b = ch.bars[bar];
-    const label = `Compasso ${bar + 1} de ${ch.bars.length}${b ? ` · ${b.num}/${b.den}` : ''}`;
-    const txt = label + (this.scoreText ? ` · ${this.scoreText}` : '');
-    if (this.r.cbar.textContent !== txt) this.r.cbar.textContent = txt;
   }
+
+  // linha por baixo do mapa: compasso atual e pontuação da música até agora
+  drawStatus() {
+    if (!this.r?.cbar) return;
+    const ch = this.chart, bar = this.curBar;
+    const lab = bar != null ? `Compasso ${bar + 1} de ${ch.bars.length}` : `${ch.bars.length} compassos`;
+    const tot = this.judged + this.misses;
+    const html = lab + (tot ? ` · <b>${Math.round(this.points / tot)}%</b> · ${this.hitsOk}/${tot} notas${this.extras ? ` · ${this.extras} a mais` : ''}` : '');
+    if (html !== this.statusHtml) { this.statusHtml = html; this.r.cbar.innerHTML = html; }
+    const hasHeat = !!Object.keys(this.heat() || {}).length;
+    if (hasHeat !== this.hasHeat) { this.hasHeat = hasHeat; this.r.hleg?.classList.toggle('on', hasHeat); }
+  }
+
+  // cores por compasso (verde/amarelo/vermelho) da última vez que cada compasso foi tocado, guardadas na música por versão da pauta
+  heat() { const s = this.song; if (!s) return null; const lv = s.chartLevel || 'easy'; return (s.barHeat ||= {})[lv] ||= {}; }
 
   drawHighway(now, v) {
     if (!this.hw || this.view === 'notation') return;
@@ -734,7 +761,8 @@ export class ChartPanel {
         const n = ch.notes[i];
         notes.push({ t: clock.perfOf(this.vt[i]), pad: n.pad, hand: n.hand, res: this.res.get(i), mark: n.pad === 'snare' && n.vel <= 50 ? 'ghost' : n.vel >= 118 ? 'accent' : 'normal' });
       }
-      for (const h of this.hitLog || []) if (h.v >= v - pastV) hits.push({ t: clock.perfOf(h.v), pad: h.pad, grade: h.grade });
+      for (const h of this.hitLog || []) if (h.v >= v - pastV && h.v <= v + 0.05) hits.push({ t: clock.perfOf(h.v), pad: h.pad, grade: h.grade });
+      if (this.ctx.store.showPrevHits) for (const h of this.prevHits || []) if (h.v >= v - pastV && h.v <= v + futV) hits.push({ t: clock.perfOf(h.v), pad: h.pad, grade: h.grade, ghost: true });
     }
     this.hw.colorBy = this.ctx.store.colorBy || 'hand';
     this.hw.draw(now, { notes, beats, hits });
@@ -777,7 +805,7 @@ export class ChartPanel {
     const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
     if (!w || !h) return;
     const ch = this.chart, nb = ch.bars.length, bw = w / nb;
-    if (!this.mapBase || this.mapBase.w !== w) {
+    if (!this.mapBase || this.mapBase.w !== w || this.mapBase.h !== h) {
       // desenho fixo: densidade de notas por compasso em 4 faixas (pratos, timbalões, tarola, bombo)
       const off = document.createElement('canvas');
       off.width = Math.round(w * dpr); off.height = Math.round(h * dpr);
@@ -786,7 +814,7 @@ export class ChartPanel {
       c.fillStyle = '#151829'; c.fillRect(0, 0, w, h);
       const ROW = { crash: 0, ride: 0, hhClosed: 0, hhOpen: 0, hhPedal: 0, tom1: 1, tom2: 1, tom3: 1, snare: 2, rim: 2, kick: 3 };
       const COL = ['#2dd4bf', '#a78bfa', '#f472b6', '#60a5fa'];
-      const rowH = (h - 8) / 4;
+      const rowH = (h - 14) / 4;   // em baixo fica uma faixa para as cores de cada compasso
       const counts = Array.from({ length: nb }, () => [0, 0, 0, 0]);
       for (const n of ch.notes) counts[n.bar][ROW[n.pad] ?? 0]++;
       const max = [1, 1, 1, 1];
@@ -802,7 +830,7 @@ export class ChartPanel {
         c.globalAlpha = 1;
         if (b % 4 === 0) { c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(b * bw, 0, 1, h); }
       }
-      this.mapBase = { w, img: off };
+      this.mapBase = { w, h, img: off };
     }
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
     const c = cv.getContext('2d');
@@ -818,6 +846,13 @@ export class ChartPanel {
     if (la != null && lb != null) {
       c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(la, 0, lb - la, h);
       c.strokeStyle = '#facc15'; c.lineWidth = 2; c.strokeRect(la + 1, 1, lb - la - 2, h - 2);
+    }
+    const heat = this.heat() || {};
+    for (let b = 0; b < nb; b++) {
+      const a = heat[b];
+      if (a == null) continue;
+      c.fillStyle = a >= 85 ? '#34d399' : a >= 65 ? '#facc15' : '#f87171';
+      c.fillRect(b * bw + 0.5, h - 7, Math.max(1, bw - 1), 6);
     }
     if (v != null && sy) {
       const x = xOfV(v);

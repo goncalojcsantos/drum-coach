@@ -22,7 +22,7 @@ import { cloud, cloudConfigured } from './cloud.js';
 const errRing = [];
 window.addEventListener('error', (e) => { errRing.push(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}`); if (errRing.length > 10) errRing.shift(); });
 window.addEventListener('unhandledrejection', (e) => { errRing.push('promise: ' + String(e.reason?.message || e.reason).slice(0, 200)); if (errRing.length > 10) errRing.shift(); });
-const VERSION = '2026.12.23h';
+const VERSION = '2026.12.23i';
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
@@ -1073,8 +1073,7 @@ function padToast(txt) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1600);
 }
 // A música/lição pede crash ou ride à volta deste instante? Então o crash + ride é música, não um comando.
-function musicExpectsCymbals(t) {
-  const CYM = new Set(['crash', 'ride']);
+function musicExpectsCymbals(t, CYM = new Set(['crash', 'ride'])) {
   if (currentTab === 'lessons' && lessonPlayer.active) {
     // lições com crash ou ride: o gesto de parar fica desligado durante a lição (que pára sozinha no fim)
     // (e nas lições com zona livre para viradas também: aí pode-se tocar o que se quiser)
@@ -1090,8 +1089,14 @@ function musicExpectsCymbals(t) {
   }
   return false;   // metrónomo: não há música escrita
 }
-padCtl.onAction = (a, t) => {
+padCtl.onAction = (a, t, t2) => {
   if (a === 'stop' && musicExpectsCymbals(t)) return;
+  if (a === 'restart' && somethingPlaying()) {
+    // a tocar só nas músicas com pauta, e se nenhuma das duas pancadas for timbalão de chão pedido pela pauta
+    if (currentTab !== 'songs') return;
+    const FT = new Set(['tom3']);
+    if (musicExpectsCymbals(t, FT) || musicExpectsCymbals(t2, FT)) return;
+  }
   if (currentTab === 'practice') {
     if (a === 'start' && !metro.running) { startSession(); padToast('🥁 A começar'); }
     if (a === 'stop' && metro.running) { stopSession(); padToast('■ Parado'); }
@@ -1167,8 +1172,10 @@ function applySimple() {
   document.body.classList.toggle('no-padctl', !padCtl.enabled);
   if ($('prefPadControl')) $('prefPadControl').checked = padCtl.enabled;
   if ($('prefFocusPlay')) $('prefFocusPlay').checked = store.focusPlay !== false;
+  if ($('prefPrevHits')) $('prefPrevHits').checked = !!store.showPrevHits;
 }
 $('prefShowAll').onchange = (e) => { store.showAll = e.target.checked; save(); applySimple(); };
+$('prefPrevHits').onchange = (e) => { store.showPrevHits = e.target.checked; save(); };
 $('prefFocusPlay').onchange = (e) => { store.focusPlay = e.target.checked; save(); };
 $('prefPadControl').onchange = (e) => { store.padControl = e.target.checked; padCtl.enabled = e.target.checked; document.body.classList.toggle('no-padctl', !padCtl.enabled); save(); };
 $('tourAgain').onclick = () => runTour($('tourOverlay'), { onDone: () => { store.tourDone = true; } });

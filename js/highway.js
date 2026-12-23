@@ -150,8 +150,10 @@ export class Highway {
       const lane = laneOf(ht.pad);
       if (lane < 0) continue;
       const yc = lane * laneH + laneH / 2;
+      c.globalAlpha = ht.ghost ? 0.3 : 1;   // ghost: pancadas da volta anterior (opcional)
       c.fillStyle = GRADE_COLOR[ht.grade] || '#f87171';
       c.beginPath(); c.arc(xx, yc, ht.grade ? 4 : 3.2, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = 1;
       if (!ht.grade) { c.strokeStyle = '#0b0d18'; c.lineWidth = 1; c.stroke(); }
     }
 
