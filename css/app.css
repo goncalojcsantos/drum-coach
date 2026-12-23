@@ -629,6 +629,11 @@ body.tv .learn-card { display: none !important; }
 
 /* ---------- primeiras semanas: opções avançadas escondidas ---------- */
 body.simple .adv-only { display: none !important; }
+.pad-hint { font-size: 13px; color: var(--muted, #9aa); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 6px 0 2px; }
+.pad-hint b { color: var(--text, #eee); }
+.pad-hint .btn { padding: 2px 8px; }
+body.no-padctl .pad-hint { display: none; }
+.lc-help { align-self: flex-end; }
 
 /* ---------- comandos na bateria ---------- */
 .pad-toast { position: fixed; left: 50%; top: 70px; transform: translate(-50%, -10px); background: rgba(124,92,255,.95); color: #fff; font-weight: 700; font-size: 20px; padding: 12px 22px; border-radius: 14px; z-index: 80; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }

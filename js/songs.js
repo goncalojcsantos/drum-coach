@@ -141,7 +141,9 @@ export class Songs {
               <div class="time" data-r="time">0:00 / 0:00</div>
               <div class="seg rates" data-r="rates">${RATES.map(r => `<button data-v="${r}">${Math.round(r * 100)}%</button>`).join('')}</div>
               <span class="adv-only"><span class="lbl">Exigência</span>${diffSegHtml(this.ctx.store.difficulty)}</span>
+              <button class="btn sm ghost" data-guide="songTools">❓ O que faz cada botão?</button>
             </div>
+            <div class="pad-hint">🥁 Na bateria: <b>prato 2×</b> começa · <b>crash + ride juntos</b> pára · <b>timbalão de chão 2×</b> volta ao início (ou ao A)<button class="btn sm ghost" data-guide="padControl">❓</button></div>
             <div class="row sc-loop">
               <span class="lbl">Loop</span>
               <button class="btn" data-a="loopA">A</button>

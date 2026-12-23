@@ -66,7 +66,9 @@ export class LessonPlayer {
             </div>
             <div class="beat-dots" data-r="dots"></div>
           </div>
+          <div class="pad-hint">🥁 Na bateria: <b>prato 2×</b> começa · <b>crash + ride juntos</b> pára<span data-r="padNote"></span><button class="btn sm ghost" data-guide="padControl">❓</button></div>
           <div class="lc-opts">
+            <button class="btn sm ghost lc-help" data-guide="lessonOptions">❓ O que são estas opções?</button>
             <div class="opt-group"><label>Modo</label><div class="seg" data-seg="mode"><button data-v="play">Tocar com tempo</button><button data-v="wait">Esperar por mim</button></div></div>
             <div class="opt-group adv-only"><label>Exigência no tempo</label>${diffSegHtml(this.ctx.store.difficulty)}</div>
             <div class="opt-group"><label>Repetições</label><div class="seg" data-seg="reps"><button data-v="4">4×</button><button data-v="8">8×</button><button data-v="0">∞</button></div></div>
@@ -142,6 +144,11 @@ export class LessonPlayer {
     this.lesson = L;
     this.block = block;
     this.compiled = compile(L);
+    { // comandos na bateria: se a lição pede crash/ride (ou tem zona livre), o "parar" fica desligado para não confundir com a música
+      const cym = L.free || this.compiled.notes.some(n => n.pad === 'crash' || n.pad === 'ride');
+      const pn = this.host.querySelector('[data-r="padNote"]');
+      if (pn) pn.innerHTML = cym ? ' <i>(nesta lição o crash e o ride fazem parte do exercício, por isso para parar toca no ecrã)</i>' : '';
+    }
     this.notesAt = new Map();
     for (const n of this.compiled.notes) {
       if (!this.notesAt.has(n.step)) this.notesAt.set(n.step, []);

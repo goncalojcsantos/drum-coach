@@ -50,6 +50,46 @@ const G = {
       { h: 'Ver como correu', t: 'Em cima vês a <b>precisão</b> e quantas notas acertaste. Quando paras, a sessão fica guardada em <b>Progresso</b>.' },
     ],
   },
+  padControl: {
+    title: 'Comandos na bateria',
+    steps: [
+      { h: 'Para que servem', t: 'O iPad está longe, no suporte. Em vez de te levantares para tocar no ecrã, podes dar ordens à app <b>tocando na bateria</b>.' },
+      { h: 'Começar', t: 'Com tudo parado, bate <b>2 vezes no prato de ataque</b> (crash), com menos de 1 segundo entre as duas.<br><br>Funciona no metrónomo, nas lições e nas músicas.' },
+      { h: 'Voltar ao início', t: 'Com tudo parado, bate <b>2 vezes no timbalão de chão</b> (o tom grande, à direita).<br><br>Nas músicas volta ao início, ou ao <b>ponto A</b> se tiveres um loop marcado.' },
+      { h: 'Parar', t: 'A tocar, bate no <b>crash e no ride ao mesmo tempo</b> (as duas mãos juntas, nos dois pratos).' },
+      { h: 'Quando o parar não funciona (de propósito)', t: 'Se a música ou a lição <b>pede esses pratos</b>, a app não sabe se estás a tocar ou a dar uma ordem. Por isso <b>ignora o comando</b> e não pára a meio da tua música:<br><br>• <b>Músicas com pauta</b>: ignora quando a pauta tem crash ou ride nesse momento.<br>• <b>Músicas sem pauta</b> (ou ainda não sincronizada): o parar está desligado.<br>• <b>Lições com crash ou ride</b>, ou com zona livre para viradas: o parar está desligado (a lição pára sozinha no fim).<br><br>Nesses casos, para parar toca no ecrã.' },
+      { h: 'Desligar', t: 'Se os comandos te atrapalharem, desliga-os em <b>Configurar → Comandos e ecrã</b>.' },
+    ],
+  },
+  songTools: {
+    title: 'O que faz cada botão (Músicas)',
+    steps: [
+      { h: '⏮ Início · ↩ A · −5 s · +5 s', t: '<b>⏮ Início</b> volta ao princípio da música. <b>↩ A</b> salta para o ponto A do loop. <b>−5 s / +5 s</b> andam 5 segundos para trás ou para a frente.' },
+      { h: '🎯 Aprender', t: 'Um <b>percurso passo a passo</b>: primeiro o ritmo principal devagar, depois cada parte da música (verso, refrão…), e no fim a música toda. A app marca o que já sabes.<br><br>Se não sabes por onde começar, começa aqui.' },
+      { h: '🎤 Concerto', t: 'A música <b>toda, do início ao fim, a 100%</b>, sem loops nem pausas, como num concerto a sério. No fim tens uma pontuação e a tabela de todos os jogadores.' },
+      { h: '50% · 75% · 100%', t: 'A <b>velocidade</b> da música. Começa devagar e vai subindo.' },
+      { h: 'Loop A · B', t: 'Toca em <b>A</b> no início da parte difícil e em <b>B</b> no fim: a app repete essa parte sem parar. <b>Sem loop</b> desliga.<br><br>Também podes arrastar o dedo no mapa da música.' },
+      { h: 'Velocidade: fixa / sobe', t: '<b>Sobe quando acertas ≥ 90%</b>: a cada volta boa do loop a música acelera um pouco, até 100%. <b>Sobe a cada volta</b>: acelera sempre.' },
+      { h: 'Música some', t: 'A música fica <b>em silêncio</b> alguns compassos, mas tu continuas a tocar. Quando ela volta, vês se ainda estás no tempo. É um bom treino para não depender da música.' },
+      { h: 'Ouvir a minha gravação', t: 'Quando paras, aparece <b>▶ Ouvir a minha gravação</b>: ouves o que tocaste por cima da música. E a app mostra os <b>compassos mais difíceis</b> para treinares.' },
+    ],
+  },
+  metroBacking: {
+    title: 'Ritmo de fundo',
+    steps: [
+      { h: 'O que é', t: 'Em vez de só ouvires o clique, a app toca uma <b>bateria simples</b> por baixo. Assim praticas como se estivesses numa banda.<br><br><b>Rock</b>: bombo, tarola e pratos. <b>Rock 1/16</b>: com o choque mais rápido. <b>Meio tempo</b>: tarola só no 3. <b>Só pés</b>: só bombo e choque de pé, tu tocas as mãos.' },
+      { h: '4.º compasso livre para fills', t: 'Com esta opção, o ritmo toca 3 compassos e <b>fica calado no 4.º</b>: esse é o teu, para fazeres uma <b>virada (fill)</b>. No compasso seguinte volta com um prato.<br><br>Tenta acabar a virada a tempo de entrar com ele!' },
+    ],
+  },
+  lessonOptions: {
+    title: 'Opções das lições',
+    steps: [
+      { h: 'Tocar com tempo / Esperar por mim', t: '<b>Tocar com tempo</b>: o exercício anda sozinho ao ritmo do metrónomo. <b>Esperar por mim</b>: a app espera que acertes cada nota antes de avançar. Bom para aprender um ritmo novo.' },
+      { h: 'Repetições', t: 'Quantas vezes o exercício se repete: <b>4×</b>, <b>8×</b> ou <b>∞</b> (sem parar, até carregares em parar).' },
+      { h: 'Ver', t: '<b>Pauta + pistas</b>: as duas. <b>Pauta</b>: só a partitura. <b>Pistas</b>: só as notas a chegar. <b>De memória</b>: as notas desaparecem depois da primeira volta. Tenta tocar de cabeça!' },
+      { h: 'Clique e contagem', t: '<b>Clique</b>: ouvir o metrónomo. <b>Contagem</b>: 1 compasso de cliques antes de começar.' },
+    ],
+  },
 };
 
 export const GUIDES = G;

@@ -22,7 +22,7 @@ import { cloud, cloudConfigured } from './cloud.js';
 const errRing = [];
 window.addEventListener('error', (e) => { errRing.push(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}`); if (errRing.length > 10) errRing.shift(); });
 window.addEventListener('unhandledrejection', (e) => { errRing.push('promise: ' + String(e.reason?.message || e.reason).slice(0, 200)); if (errRing.length > 10) errRing.shift(); });
-const VERSION = '2026.12.23e';
+const VERSION = '2026.12.23f';
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
@@ -1072,7 +1072,26 @@ function padToast(txt) {
   el.textContent = txt; el.classList.add('show');
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1600);
 }
-padCtl.onAction = (a) => {
+// A música/lição pede crash ou ride à volta deste instante? Então o crash + ride é música, não um comando.
+function musicExpectsCymbals(t) {
+  const CYM = new Set(['crash', 'ride']);
+  if (currentTab === 'lessons' && lessonPlayer.active) {
+    // lições com crash ou ride: o gesto de parar fica desligado durante a lição (que pára sozinha no fim)
+    // (e nas lições com zona livre para viradas também: aí pode-se tocar o que se quiser)
+    if (lessonPlayer.lesson?.free) return true;
+    return lessonPlayer.compiled?.notes.some(n => CYM.has(n.pad)) ?? true;
+  }
+  if (currentTab === 'songs') {
+    const cp = songs.chartPanel;
+    if (!cp?.chart || !cp.synced) return true;   // sem pauta não sabemos o que a música pede: não arriscar
+    const v = songs.clock.at(t - store.calibMs), win = 0.25 * (songs.clock.rate || 1);
+    for (let i = cp.lowerBound(v - win); i < cp.chart.notes.length && cp.vt[i] <= v + win; i++) if (CYM.has(cp.chart.notes[i].pad)) return true;
+    return false;
+  }
+  return false;   // metrónomo: não há música escrita
+}
+padCtl.onAction = (a, t) => {
+  if (a === 'stop' && musicExpectsCymbals(t)) return;
   if (currentTab === 'practice') {
     if (a === 'start' && !metro.running) { startSession(); padToast('🥁 A começar'); }
     if (a === 'stop' && metro.running) { stopSession(); padToast('■ Parado'); }
@@ -1080,8 +1099,8 @@ padCtl.onAction = (a) => {
     if (a === 'start' && !lessonPlayer.running) { lessonPlayer.hideResults(); lessonPlayer.start(); padToast('🥁 A começar'); }
     if (a === 'stop' && lessonPlayer.running) { lessonPlayer.stop(true); padToast('■ Parado'); }
   } else if (currentTab === 'songs') {
-    const t = songs.padAction(a);
-    if (t) padToast(t);
+    const msg = songs.padAction(a);
+    if (msg) padToast(msg);
   }
 };
 
@@ -1145,10 +1164,11 @@ function applySimple() {
   document.body.classList.toggle('simple', simple);
   if ($('prefShowAll')) $('prefShowAll').checked = !simple;
   padCtl.enabled = store.padControl !== false;
+  document.body.classList.toggle('no-padctl', !padCtl.enabled);
   if ($('prefPadControl')) $('prefPadControl').checked = padCtl.enabled;
 }
 $('prefShowAll').onchange = (e) => { store.showAll = e.target.checked; save(); applySimple(); };
-$('prefPadControl').onchange = (e) => { store.padControl = e.target.checked; padCtl.enabled = e.target.checked; save(); };
+$('prefPadControl').onchange = (e) => { store.padControl = e.target.checked; padCtl.enabled = e.target.checked; document.body.classList.toggle('no-padctl', !padCtl.enabled); save(); };
 $('tourAgain').onclick = () => runTour($('tourOverlay'), { onDone: () => { store.tourDone = true; } });
 
 // ---------------------------------------------------------------- exercícios partilhados por link (#ex=…)

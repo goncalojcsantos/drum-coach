@@ -6,7 +6,7 @@ const STEPS = [
   { tab: 'today', title: 'Hoje', text: 'Começa sempre aqui. O plano do dia diz o que tocar e durante quanto tempo: aquecimento, groove, leitura, fills e uma música. Também tens o desafio da semana e o trabalho de casa do professor.' },
   { tab: 'lessons', title: 'Lições', text: 'Exercícios curtos, do mais fácil ao mais difícil. Cada um tem 3 estrelas: com 2 estrelas a 80% do andamento passas ao seguinte.' },
   { tab: 'songs', title: 'Músicas', text: 'Toca com músicas a sério. As "prontas a tocar" já têm a pauta e estão sincronizadas. Usa 🎯 Aprender para ir passo a passo e 🎤 Concerto quando a souberes toda.' },
-  { tab: null, title: 'Comandos na bateria', text: 'Não precisas de te levantar para tocar no iPad:<br><b>Prato de ataque 2×</b> → começar<br><b>Crash + ride ao mesmo tempo</b> → parar<br><b>Timbalão de chão 2×</b> → voltar ao início (ou ao ponto A do loop)' },
+  { tab: null, title: 'Comandos na bateria', text: 'Não precisas de te levantar para tocar no iPad:<br><b>Prato de ataque 2×</b> → começar<br><b>Crash + ride ao mesmo tempo</b> → parar<br><b>Timbalão de chão 2×</b> → voltar ao início (ou ao ponto A do loop)<br><br>Se a música pede esses pratos, a app percebe que estás a tocar e <b>não pára</b>. Toca em <b>❓</b> ao lado dos botões para veres o que cada coisa faz.' },
   { tab: 'progress', title: 'Progresso', text: 'Os teus minutos, as sessões e onde estás a melhorar. Se alguma coisa correr mal, toca em <b>⚑</b> lá em cima: fica registado o que estava a acontecer.' },
   { tab: 'setup', title: 'Configurar', text: 'Para ligar o kit, configurar os pads e calibrar o tempo. Nas primeiras semanas algumas opções avançadas ficam escondidas; podes mostrá-las aqui quando quiseres.' },
 ];
