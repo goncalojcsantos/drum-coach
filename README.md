@@ -28,6 +28,7 @@ A drum practice web app for iPad and electronic drum kits (built around the Ales
 - **Teacher's homework:** notes plus pinned exercises (📌 TPC) that get their own block in the daily plan.
 - **Weekly challenge** on the Hoje screen, different every week for each player.
 - **Nitro module features:** hi-hat pedal openness gauge (CC4) and open/closed hi-hat checking in songs, cymbal-choke detection, and optional MIDI out: hear the click or the chart's drums through the module's own sounds, and switch the module's kit from the app.
+- **Recorded drum sounds** (a real acoustic kit) for playback on the iPad.
 - **Works offline** for lessons, metronome and progress (service worker). Songs need internet.
 - **Metrónomo:** subdivisions, accent, count-in, gap click, speed trainer, tap tempo, live timing meter and histogram, scrolling timeline.
 - **Kit:** live kit view and velocity/evenness statistics per pad.
@@ -64,3 +65,5 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how the app works, the iPad c
 
 ## License
 [MIT](LICENSE)
+
+Drum sounds in `sounds/` come from the **Pearl Master Studio** kit by *enoe*, via [oramics/sampled](https://github.com/oramics/sampled/tree/master/DRUMS/pearl-master-studio), licensed [Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/). They were converted to mono, trimmed and normalised.

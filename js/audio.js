@@ -45,9 +45,24 @@ export class AudioEngine {
       src.buffer = this.ctx.createBuffer(1, 1, 22050);
       src.connect(this.ctx.destination);
       src.start(0);
+      this.loadSamples();
     }
     if (this.ctx.state !== 'running') this.ctx.resume();
     return this.ctx;
+  }
+
+  // Sons gravados de uma bateria acústica (Pearl Master Studio, CC BY 3.0, ver README).
+  // Enquanto não carregam (ou se falharem), usa-se o som sintetizado.
+  async loadSamples() {
+    const FILES = { kick: 'kick', snare: 'snare', hhClosed: 'hh-closed', hhOpen: 'hh-open', tom1: 'tom1', tom2: 'tom2', tom3: 'tom3', crash: 'crash', ride: 'ride' };
+    this.samples = {};
+    const base = new URL('../sounds/', import.meta.url);
+    await Promise.all(Object.entries(FILES).map(async ([pad, f]) => {
+      try {
+        const buf = await (await fetch(new URL(f + '.wav', base))).arrayBuffer();
+        this.samples[pad] = await new Promise((ok, bad) => this.ctx.decodeAudioData(buf, ok, bad));
+      } catch (e) { console.warn('Som', f, e); }
+    }));
   }
 
   get now() { return this.ctx ? this.ctx.currentTime : 0; }
@@ -118,6 +133,22 @@ export class AudioEngine {
     const t = Math.max(time, ctx.currentTime);
     if (via === 'auto' && this.module?.drumsVia === 'module' && this._toModule(this.module.padNote(pad), (velocity || 100) * Math.min(1, gain + 0.25), t)) return;
     const v = (Math.min(127, velocity || 100) / 127) ** 1.5 * 0.9 * gain;
+    // o hi-hat a fechar corta o hi-hat aberto que ainda soa
+    if ((pad === 'hhClosed' || pad === 'hhPedal') && this._openHh) {
+      const g = this._openHh; this._openHh = null;
+      g.gain.setTargetAtTime(0, t, 0.015);
+    }
+    const smp = this.useSamples !== false && this.samples?.[pad];
+    if (smp) {
+      const s = ctx.createBufferSource(); s.buffer = smp;
+      const g = ctx.createGain(); g.gain.value = v * 1.1;
+      // pancadas fracas soam também mais escuras, como num instrumento real
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2500 + 17500 * Math.min(1, (velocity || 100) / 110);
+      s.connect(f).connect(g).connect(this.master);
+      s.start(t);
+      if (pad === 'hhOpen') this._openHh = g;
+      return;
+    }
     const out = ctx.createGain();
     out.connect(this.master);
     const tone = (f0, f1, dur, type = 'sine', amp = 1) => {
