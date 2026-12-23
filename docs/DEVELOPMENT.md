@@ -10,7 +10,7 @@ cd drum-coach
 python -m http.server 8765     # any static server works
 ```
 
-Open http://localhost:8765/. Without a drum kit, the computer keyboard plays the kit (Z kick, X snare, C hi-hat, V open hi-hat, A/S/D toms, Q crash, W ride). Add `?debug` to the URL to expose `window.__dc` in the console.
+Open http://localhost:8765/. Without a drum kit, the computer keyboard plays the kit (Z kick, X snare, C hi-hat, V open hi-hat, B hi-hat pedal, A/S/D toms, Q crash, W ride, E rim). Add `?debug` to the URL to expose `window.__dc` in the console.
 
 To publish your own copy, fork the repo and turn on GitHub Pages (Settings → Pages → deploy from branch `main`, folder `/`). The `.nojekyll` file is already there.
 
@@ -42,6 +42,14 @@ Test changes on the real device when you can. Desktop Chrome supports Web MIDI a
 - Sync between chart and video is a list of anchors (chart time → video time), so a recording whose tempo drifts can still line up. The user can sync by playing along, tapping once, or nudging.
 
 **Ready songs** (`ready-songs.js`). 38 songs with a drumless YouTube video and a Chorus Encore chart (by md5), already synced. Only the chart part of the `.sng` package is downloaded, using HTTP Range requests; the audio is never fetched. The offsets were measured offline with the scripts in `tools/sync/` (see its README, in Portuguese). Those scripts need Python (`yt-dlp`, `numpy`, `imageio-ffmpeg`) and Node.js. They download audio temporarily; delete it afterwards.
+
+**Generated lessons** (`generators.js`). Sight-reading (5 levels) and the fill trainer are built from a seed each time ("Novo padrão") and registered as `LESSON['gen-sight']` / `LESSON['gen-fill']`, outside the numbered lesson list. A lesson with `free: [fromStep, toStep]` has a free zone: hits there aren't extras, they're judged only against the 16th-note grid.
+
+**Drum module** (`input.js`, `audio.js`). Besides note-on, the app reads CC4 (hi-hat pedal openness: Kit gauge, open/closed checks in songs) and polyphonic aftertouch (cymbal chokes). It can also send MIDI back to the module (click or chart drums with the kit's own sounds, Program Change for kit selection) with echo suppression. These are optional and untested on some modules: keep the iPad audio as the default.
+
+**Offline** (`sw.js`). Network-first service worker for the app's own files, so it still opens without internet. YouTube and chart downloads need a connection. Add new `js/*.js` files to its `SHELL` list.
+
+**YouTube search** (`YOUTUBE.apiKey` in `cloud-config.js`). Empty by default: the Procurar button then matches the ready songs and opens a YouTube search in a new tab. With a YouTube Data API v3 key (restrict it to your Pages address and to that API), results appear inside the app. Each search costs about 100 units of the free 10,000/day quota.
 
 ## Content rules
 

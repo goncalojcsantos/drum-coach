@@ -25,7 +25,7 @@ export function parseMidi(buf) {
   if (div & 0x8000) throw new Error('Formato de tempo MIDI (SMPTE) não suportado.');
   const ppq = div;
   let p = 8 + hdrLen;
-  const tempos = [], sigs = [], raw = [], names = [], texts = [];
+  const tempos = [], sigs = [], raw = [], names = [], texts = [], marks = [];
   let title = '';
   for (let t = 0; t < ntrks && p + 8 <= u8.length; t++) {
     // salta blocos desconhecidos
@@ -44,6 +44,11 @@ export function parseMidi(buf) {
         const l = vlq();
         if (type === 0x51 && l >= 3) tempos.push([tick, (u8[p] << 16) | (u8[p + 1] << 8) | u8[p + 2]]);
         if (type === 0x58 && l >= 2) sigs.push([tick, u8[p], 2 ** u8[p + 1]]);
+        if (type === 0x01 || type === 0x06) {
+          const s = new TextDecoder('utf-8').decode(u8.subarray(p, p + l)).trim();
+          const sec = sectionName(s, type === 0x06);
+          if (sec) marks.push([tick, sec]);
+        }
         if (type === 0x03 || type === 0x01) {
           const s = new TextDecoder('utf-8').decode(u8.subarray(p, p + l)).trim();
           if (type === 0x03 && names[t] == null) names[t] = s;
@@ -74,7 +79,7 @@ export function parseMidi(buf) {
     const levels = {};
     for (const [lv, base] of Object.entries(RB_BASE)) { const n = rbDrumNotes(evs, dyn, base); if (n.length) levels[lv] = n; }
     const notes = levels.expert || levels.hard || levels.medium || levels.easy || [];
-    return finish({ ppq, tempos, sigs, notes, levels, title, format: 'Clone Hero / Rock Band' });
+    return finish({ ppq, tempos, sigs, notes, levels, title, sections: marks, format: 'Clone Hero / Rock Band' });
   }
   // pista de bateria: canal 10; senão, pista com nome de bateria
   let drums = raw.filter(n => n.ch === 9 && !n.off);
@@ -84,7 +89,28 @@ export function parseMidi(buf) {
   }
   const notes = [];
   for (const n of drums) { const pad = GM[n.note]; if (pad) notes.push([n.tick, CHART_PADS.indexOf(pad), n.vel]); }
-  return finish({ ppq, tempos, sigs, notes, title, format: 'MIDI' });
+  return finish({ ppq, tempos, sigs, notes, title, sections: marks, format: 'MIDI' });
+}
+
+// Nome de secção a partir de um evento de texto: "[section verse_1]", "[prc_chorus_2]", "section Solo" (Clone Hero / Rock Band)
+// ou um marcador MIDI qualquer (MuseScore, etc.). Os nomes comuns são traduzidos.
+const SECTION_PT = [
+  [/^intro/i, 'Intro'], [/^pre[ _-]?chorus/i, 'Pré-refrão'], [/^chorus|^refr/i, 'Refrão'], [/^verse|^verso/i, 'Verso'],
+  [/^bridge|^ponte/i, 'Ponte'], [/^(guitar |drum |bass |keyboard )?solo/i, 'Solo'], [/^outro|^ending|^end$/i, 'Final'],
+  [/^break(down)?/i, 'Pausa'], [/^interlude|^inter/i, 'Interlúdio'], [/^riff/i, 'Riff'], [/^drum (fill|break)/i, 'Bateria sozinha'],
+];
+function sectionName(text, isMarker) {
+  let t = String(text || '').trim();
+  const m = t.match(/^\[?\s*(?:section|prc)[ _]+([^\]]+?)\s*\]?$/i);
+  if (m) t = m[1];
+  else if (!isMarker || /^\[|^(phrase|idle|play|music|coda|end)\b/i.test(t)) return null;
+  t = t.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 40) return null;
+  const num = (t.match(/\s(\d+[a-z]?)$/i) || [])[1];
+  const base = num ? t.slice(0, -num.length).trim() : t;
+  const hit = SECTION_PT.find(([re]) => re.test(base));
+  const name = hit ? hit[1] : base.charAt(0).toUpperCase() + base.slice(1);
+  return num ? `${name} ${num}` : name;
 }
 
 // limpa duplicados, ordena e valida
@@ -100,6 +126,9 @@ function finish(d) {
   if (!notes.length) throw new Error('Não encontrei bateria neste ficheiro. Confirma que tem a parte da bateria.');
   notes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const out = { ppq: d.ppq, tempos: dedupe(d.tempos.slice().sort((a, b) => a[0] - b[0])), sigs: dedupe(d.sigs.slice().sort((a, b) => a[0] - b[0])), notes, title: d.title || '', format: d.format };
+  // secções (sem repetidos no mesmo instante); [] = a pauta não tem secções
+  const secs = (d.sections || []).slice().sort((a, b) => a[0] - b[0]).filter((x, i, a) => !i || x[0] !== a[i - 1][0]);
+  out.sections = secs;
   if (d.levels && Object.keys(d.levels).length > 1) {
     out.levels = {};
     for (const [lv, ns] of Object.entries(d.levels)) out.levels[lv] = cleanNotes(ns);
@@ -214,7 +243,13 @@ export function parseChartText(text) {
   const notes = levels.expert || levels.hard || levels.medium || levels.easy;
   if (!notes) throw new Error('Este ficheiro .chart não tem a parte da bateria.');
   const name = kv('Name'), artist = kv('Artist');
-  return finish({ ppq, tempos, sigs, notes, levels, title: [artist, name].filter(Boolean).join(' - '), format: 'Clone Hero (.chart)' });
+  const marks = [];
+  for (const line of (sections.Events || '').split(/\r?\n/)) {
+    const m = line.match(/^\s*(\d+)\s*=\s*E\s+"?([^"\r\n]*)"?/);
+    const sec = m && sectionName(m[2], false);
+    if (sec) marks.push([+m[1], sec]);
+  }
+  return finish({ ppq, tempos, sigs, notes, levels, title: [artist, name].filter(Boolean).join(' - '), sections: marks, format: 'Clone Hero (.chart)' });
 }
 
 function chartDrumNotes(body) {

@@ -17,6 +17,7 @@ export class ChartPanel {
     this.view = 'both';
     this.listen = false;
     this.resetRun();
+    this.hhN = 0; this.hhWrong = 0; this.barRes = new Map();
     host.addEventListener('click', (e) => {
       const a = e.target.closest('[data-c]')?.dataset.c;
       if (a) this.action(a, e.target.closest('[data-c]'));
@@ -34,6 +35,7 @@ export class ChartPanel {
 
   resetRun() {
     this.res = new Map();      // índice da nota → resultado
+    this.pass = { pts: 0, n: 0 };   // volta atual do loop (para subir a velocidade quando acerta)
     this.sweepI = 0;
     this.points = 0; this.judged = 0; this.misses = 0; this.extras = 0; this.hitsOk = 0;
     this.startV = null;
@@ -53,7 +55,116 @@ export class ChartPanel {
     }
     if (this.chart) this.assignChartHands();
     this.computeTimes();
+    this.barRes = new Map();
     this.render();
+    this.fetchSections();
+  }
+
+  // Músicas juntadas antes de a app ler as secções: vai buscá-las ao Chorus Encore (só a pauta)
+  async fetchSections() {
+    const s = this.song, src = s?.chart && s.chart.sections === undefined && this.levelSrc();
+    if (!src || this._fetchingSec === s.id) return;
+    this._fetchingSec = s.id;
+    try {
+      const data = await importEncore(src);
+      if (this.song !== s || !s.chart) return;
+      s.chart.sections = data.sections || [];
+      this.s.saveSongs();
+      if (this.chart) { this.chart.data.sections = s.chart.sections; this.renderSections(); }
+    } catch { /* sem rede: tenta noutra altura */ } finally { this._fetchingSec = null; }
+  }
+
+  // Secções da música em compassos: [{ name, a, b }] (a..b inclusive). Nomes repetidos seguidos juntam-se.
+  sections() {
+    const ch = this.chart, list = ch?.data.sections || [];
+    const out = [];
+    for (const [tick, name] of list) {
+      const bar = Math.min(ch.bars.length - 1, ch.barAt(tick));
+      const prev = out[out.length - 1];
+      if (prev && prev.a === bar) { prev.name = name; continue; }   // duas marcas no mesmo compasso: fica a última
+      if (prev && prev.name === name) continue;                     // "Intro", "Intro", "Intro" seguidos: uma só secção
+      out.push({ name, a: bar });
+    }
+    // a primeira secção começa onde a bateria começa a contar
+    for (let i = 0; i < out.length; i++) out[i].b = i + 1 < out.length ? out[i + 1].a - 1 : ch.bars.length - 1;
+    return out.filter(x => x.b >= x.a);
+  }
+
+  renderSections() {
+    const box = this.r?.secs;
+    if (!box) return;
+    const list = this.sections();
+    this.secList = list;
+    if (!list.length) { box.innerHTML = this.song.chart.sections === undefined ? '' : '<span class="sub small">Esta pauta não tem secções marcadas: arrasta no mapa acima para escolher compassos.</span>'; return; }
+    box.innerHTML = `<span class="sub small">Secções</span>${list.map((x, i) => `<button class="sec-btn" data-sec="${i}" title="Compassos ${x.a + 1}–${x.b + 1}: toca para repetir esta parte">${esc(x.name)}</button>`).join('')}<button class="sec-btn all" data-sec="-1" title="Tirar o loop">Toda a música</button>`;
+    this.curSec = null;
+  }
+
+  // Repete os compassos a..b (com um tempo de entrada) e salta para lá
+  loopBars(a, b) {
+    if (!this.synced || !this.s.player) return;
+    const ch = this.chart, sy = this.song.chartSync, nudge = (this.song.chartNudge || 0) / 1000, s = this.song;
+    const barStartV = (i) => videoOf(sy, ch.secOf(ch.bars[i].tick)) + nudge;
+    const beatV = (i) => videoOf(sy, ch.secOf(ch.bars[i].tick + ch.ppq * 4 / ch.bars[i].den)) + nudge - barStartV(i);
+    s.loopA = Math.max(0, barStartV(a) - beatV(a));
+    s.loopB = b + 1 < ch.bars.length ? barStartV(b + 1) : barStartV(b) + (barStartV(b) - barStartV(Math.max(0, b - 1)));
+    this.s.saveSongs();
+    this.s.renderLoop();
+    this.s.player.seekTo(s.loopA, true);
+    this.resetPass();
+  }
+
+  resetPass() { this.pass = { pts: 0, n: 0 }; }
+  // resultado da volta do loop que acabou (e começa a contar a próxima)
+  passResult() { const p = this.pass; this.resetPass(); return p.n ? { acc: p.pts / p.n, n: p.n } : null; }
+
+  // Os compassos onde mais se falha nesta sessão: o pior grupo de 1 a 4 compassos seguidos abaixo de 75%
+  weakBars() {
+    const ch = this.chart;
+    if (!ch || !this.barRes?.size) return null;
+    const acc = (b) => { const r = this.barRes.get(b); return r && r.n >= 2 ? r.pts / r.n : null; };
+    let best = null;
+    for (let a = 0; a < ch.bars.length; a++) {
+      const fa = acc(a);
+      if (fa == null || fa >= 75) continue;
+      let b = a, pts = 0, n = 0;
+      while (b < ch.bars.length && b - a < 4 && ch.bars[b].num === ch.bars[a].num && ch.bars[b].den === ch.bars[a].den) {
+        const r = this.barRes.get(b);
+        if (!r || r.n < 2 || r.pts / r.n >= 75) break;
+        pts += r.pts; n += r.n; b++;
+      }
+      const g = { a, b: b - 1, acc: Math.round(pts / n), n, score: (75 - pts / n) * n };
+      if (!best || g.score > best.score) best = g;
+      a = b - 1;
+    }
+    return best;
+  }
+
+  // Converte compassos da pauta num exercício (formato das lições) para treinar devagar
+  barsToLesson(a, b, title) {
+    const ch = this.chart, b0 = ch.bars[a], n = b - a + 1;
+    const tick0 = b0.tick, tick1 = tick0 + b0.len * n;
+    const notes = ch.notes.filter(x => x.tick >= tick0 - 2 && x.tick < tick1 - 2);
+    const beatT = ch.ppq * 4 / b0.den;
+    const fits = (q) => notes.every(x => { const r = (x.tick - tick0) / q; return Math.abs(r - Math.round(r)) * q <= ch.ppq / 48; });
+    const sub = b0.den === 8 ? (fits(beatT) ? 1 : 2) : fits(beatT / 2) ? 2 : fits(beatT / 3) && !fits(beatT / 4) ? 3 : 4;
+    const steps = b0.num * sub * n, stepT = beatT / sub;
+    const KEY = { crash: 'cr', ride: 'rd', hhClosed: 'hh', hhOpen: 'hh', hhPedal: 'hp', tom1: 't1', tom2: 't2', tom3: 't3', snare: 'sn', rim: 'rm', kick: 'bd' };
+    const tracks = {};
+    for (const x of notes) {
+      const k = KEY[x.pad]; if (!k) continue;
+      const step = Math.max(0, Math.min(steps - 1, Math.round((x.tick - tick0) / stepT)));
+      const arr = (tracks[k] ||= Array(steps).fill('-'));
+      arr[step] = x.pad === 'hhOpen' ? 'o' : x.pad === 'snare' && x.vel <= 50 ? 'g' : x.vel >= 118 ? 'X' : 'x';
+    }
+    const per = b0.num * sub;
+    for (const k in tracks) tracks[k] = tracks[k].map((c, i) => c + ((i + 1) % per === 0 && i + 1 < steps ? ' ' : '')).join('');
+    const bpm = Math.round(60e6 / ch.tempos[Math.max(0, ch.tempos.findLastIndex(t => t[0] <= tick0))][1] * (b0.den === 8 ? 2 : 1) / (this.song.chartSync?.scale || 1));
+    return {
+      id: 'c' + Date.now().toString(36), cat: 'mine', custom: true, title,
+      desc: `Compassos ${a + 1}–${b + 1} da pauta. Treina devagar até acertares e depois volta a tocar com a música.`,
+      sig: b0.num, den: b0.den === 8 ? 8 : undefined, sub, bars: n, bpm: [Math.max(40, Math.round(bpm * 0.6 / 5) * 5), bpm], tracks,
+    };
   }
 
   // mãos sugeridas (D/E) para cada nota da pauta
@@ -120,6 +231,7 @@ export class ChartPanel {
       </div>
       <div class="sync-msg" data-r="cmsg"></div>
       <canvas class="chart-map" data-r="cmap" title="Toca num compasso para saltar para lá; arrasta para repetir uma parte"></canvas>
+      <div class="sec-bar" data-r="secs"></div>
       <div class="notation-card chart-nt"><div class="chart-bar sub" data-r="cbar"></div><div data-r="cnt"></div></div>
       <canvas class="highway chart-hw" data-r="chw"></canvas>`;
     this.r = {};
@@ -132,6 +244,13 @@ export class ChartPanel {
     this.hw.setPads(ch.pads);
     this.mapBase = null;
     this.bindMap();
+    this.r.secs.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sec]'); if (!b) return;
+      const i = +b.dataset.sec;
+      if (i < 0) { this.song.loopA = this.song.loopB = null; this.s.saveSongs(); this.s.renderLoop(); return; }
+      const x = this.secList[i]; if (x) this.loopBars(x.a, x.b);
+    });
+    this.renderSections();
     this.applyView();
     this.status();
     this.pageKey = null;
@@ -405,7 +524,7 @@ export class ChartPanel {
   onHit(hit) {
     if (this.aligning) { this.alignHit(hit); return true; }
     if (!this.active) return false;
-    if (!this.s.clock.playing) return true;
+    if (!this.s.clock.playing || this.s.replaying) return true;
     const clock = this.s.clock, rate = clock.rate || 1;
     const vh = clock.at(hit.time - this.ctx.store.calibMs);
     const g = chartGroup(hit.pad);
@@ -423,6 +542,7 @@ export class ChartPanel {
     }
     if (best < 0) {
       this.logHit(vh, hit.pad, null);
+      this.s.recHit?.(vh, hit, null);
       this.extras++;
       this.s.fb.message('NOTA A MAIS', 'off');
       return true;
@@ -431,13 +551,27 @@ export class ChartPanel {
     const j = judge(offMs, this.ctx.store.difficulty);
     this.res.set(best, j.grade);
     this.logHit(vh, hit.pad, j.grade);
+    this.s.recHit?.(vh, hit, j.grade);
     this.points += j.points; this.judged++; this.hitsOk++;
+    this.pass.pts += j.points; this.pass.n++;
+    this.addBar(notes[best].bar, j.points);
+    // hi-hat aberto/fechado como na pauta (o módulo decide pela posição do pedal)
+    const want = notes[best].pad;
+    const hhCheck = (want === 'hhOpen' || want === 'hhClosed') && (hit.pad === 'hhOpen' || hit.pad === 'hhClosed');
+    if (hhCheck) { this.hhN++; if (want !== hit.pad) this.hhWrong++; }
     this.s.stats.add({ offset: offMs, grade: j.grade, points: j.points, pad: hit.pad, velocity: hit.velocity, muted: false });
     this.s.fb.show(j, offMs);
     this.s.fb.setTiming(this.s.stats.recent(32), this.s.stats.streak);
     this.markNote(best, j.grade);
     this.updateScore();
+    if (hhCheck && want !== hit.pad) this.s.fb.message(want === 'hhOpen' ? 'ABRE O HI-HAT' : 'FECHA O HI-HAT', 'off');
     return true;
+  }
+
+  addBar(bar, pts) {
+    const r = this.barRes.get(bar) || { pts: 0, n: 0 };
+    r.pts += pts; r.n++;
+    this.barRes.set(bar, r);
   }
 
   logHit(v, pad, grade) {
@@ -465,13 +599,14 @@ export class ChartPanel {
     this.scoreText = tot ? `${Math.round(this.points / tot)}% · ${this.hitsOk}/${tot} notas${this.extras ? ` · ${this.extras} a mais` : ''}` : '';
   }
 
-  resetCounts() { this.points = 0; this.judged = 0; this.misses = 0; this.extras = 0; this.hitsOk = 0; this.scoreText = ''; this.startV = null; }
+  resetCounts() { this.points = 0; this.judged = 0; this.misses = 0; this.extras = 0; this.hitsOk = 0; this.scoreText = ''; this.startV = null; this.hhN = 0; this.hhWrong = 0; this.barRes = new Map(); this.resetPass(); }
 
   // resumo para a sessão guardada
   summary() {
     const tot = this.judged + this.misses;
     if (!this.active || tot < 16) return null;
-    return { accuracy: Math.round(this.points / tot), notes: tot, hit: this.hitsOk, misses: this.misses, extras: this.extras };
+    return { accuracy: Math.round(this.points / tot), notes: tot, hit: this.hitsOk, misses: this.misses, extras: this.extras,
+      weak: this.weakBars(), hh: this.hhN >= 8 ? Math.round((1 - this.hhWrong / this.hhN) * 100) : null };
   }
 
   // ------------------------------------------------------------ ciclo (chamado pelo Songs.frame)
@@ -494,6 +629,11 @@ export class ChartPanel {
     const nudge = (this.song.chartNudge || 0) / 1000;
     const c = chartOf(this.song.chartSync, v - nudge);
     this.drawPage(c);
+    if (this.secList?.length && c != null) {
+      const bar = this.chart.barAt(this.chart.tickOf(Math.max(0, c)));
+      const i = this.secList.findIndex(x => bar >= x.a && bar <= x.b);
+      if (i !== this.curSec) { this.curSec = i; this.r.secs.querySelectorAll('[data-sec]').forEach(b => b.classList.toggle('cur', +b.dataset.sec === i)); }
+    }
 
     if (clock.playing && !this.aligning) {
       // notas falhadas
@@ -501,9 +641,11 @@ export class ChartPanel {
       if (this.sweepI < this.lowerBound(v - 0.5)) this.sweepI = this.lowerBound(v - 0.5);
       while (this.sweepI < notes.length && this.vt[this.sweepI] < v - diffSpec(this.ctx.store.difficulty).win / 1000 * rate) {
         const i = this.sweepI++;
-        if (this.res.has(i) || notes[i].pad === 'hhPedal' || this.startV == null || this.vt[i] < this.startV) continue;
+        if (this.res.has(i) || notes[i].pad === 'hhPedal' || this.startV == null || this.vt[i] < this.startV || this.s.replaying) continue;
         this.res.set(i, 'miss');
         this.misses++;
+        this.pass.n++;
+        this.addBar(notes[i].bar, 0);
         this.markNote(i, 'miss');
         this.updateScore();
       }
@@ -593,12 +735,7 @@ export class ChartPanel {
       const barStartV = (i) => videoOf(sy, ch.secOf(ch.bars[i].tick)) + nudge;
       const beatV = (i) => videoOf(sy, ch.secOf(ch.bars[i].tick + ch.ppq * 4 / ch.bars[i].den)) + nudge - barStartV(i);
       if (b > a) {
-        // loop dos compassos a..b, com um tempo de entrada
-        s.loopA = Math.max(0, barStartV(a) - beatV(a));
-        s.loopB = b + 1 < ch.bars.length ? barStartV(b + 1) : barStartV(b) + (barStartV(b) - barStartV(Math.max(0, b - 1)));
-        this.s.saveSongs();
-        this.s.renderLoop();
-        this.s.player.seekTo(s.loopA, true);
+        this.loopBars(a, b);   // loop dos compassos a..b, com um tempo de entrada
       } else {
         this.s.player.seekTo(Math.max(0, barStartV(a) - 2 * beatV(a)), true);
       }

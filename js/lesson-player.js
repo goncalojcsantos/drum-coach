@@ -7,6 +7,7 @@ import { Notation } from './notation.js';
 import { PAD } from './kit.js';
 import { Highway, assignHands } from './highway.js';
 import { judge, diffSpec } from './timing.js';
+import { regen, SIGHT_LEVELS, FILL_LENGTHS } from './generators.js';
 import { FeedbackPanel, PAD_GROUP, fmtMs, starStr, esc, diffSegHtml } from './ui.js';
 
 const POINTS = { perfect: 100, good: 70, off: 35, miss: 0 };
@@ -44,6 +45,7 @@ export class LessonPlayer {
       <div class="lesson-head">
         <button class="btn" data-a="back">‹ Voltar</button>
         <div class="lh-text"><div class="lesson-cat" data-r="cat"></div><h2 data-r="title"></h2><div class="hint" data-r="desc"></div></div>
+        <div class="gen-bar hidden" data-r="gen"><select data-r="genLevel"></select><button class="btn" data-a="regen">🎲 Novo padrão</button></div>
         <button class="btn hidden" data-a="edit">Editar</button>
         <a class="btn hidden" data-r="songLink" target="_blank" rel="noopener">Ouvir a música ↗</a>
         <div class="lesson-best" data-r="best"></div>
@@ -93,7 +95,9 @@ export class LessonPlayer {
       if (a === 'faster') { this.hideResults(); this.setBpm(this.bpm + 5); this.start(); }
       if (a === 'next') { this.hideResults(); this.ctx.onNext?.(this.lesson.id, this.block); }
       if (a === 'close-results') this.hideResults();
+      if (a === 'regen') { this.hideResults(); this.regen(); }
     });
+    this.r.genLevel.addEventListener('change', () => this.regen(+this.r.genLevel.value));
     this.host.querySelectorAll('[data-seg]').forEach(seg => {
       seg.addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
@@ -151,6 +155,11 @@ export class LessonPlayer {
     this.r.desc.textContent = L.desc;
     this.host.querySelector('[data-a="edit"]').classList.toggle('hidden', !L.custom);
     this.r.songLink.classList.toggle('hidden', !L.song);
+    this.r.gen.classList.toggle('hidden', !L.gen);
+    if (L.gen) {
+      const opts = L.gen === 'sight' ? SIGHT_LEVELS.map(x => ({ v: x.v, name: `Nível ${x.v} · ${x.name}` })) : FILL_LENGTHS.map(x => ({ v: x.v, name: `Fill de ${x.name.toLowerCase()}` }));
+      this.r.genLevel.innerHTML = opts.map(o => `<option value="${o.v}" ${o.v === L.level ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
+    }
     if (L.song) this.r.songLink.href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(L.song + ' drumless');
     this.renderBest();
     this.bpm = rec?.lastBpm || L.bpm[0];
@@ -167,6 +176,15 @@ export class LessonPlayer {
     this.gridLog = [];
     this.active = true;
     requestAnimationFrame(this._frame);
+  }
+
+  // lições geradas: outro padrão (opcionalmente com outro nível / comprimento do fill)
+  regen(level) {
+    if (!this.lesson?.gen) return;
+    if (this.running) this.stop(false);
+    const L = regen(this.lesson, level);
+    this.ctx.store.genOpts = { ...(this.ctx.store.genOpts || {}), [L.gen]: L.level };
+    this.open(L.id, this.block);
   }
 
   close() {
@@ -207,6 +225,7 @@ export class LessonPlayer {
     this.gridLog = [];
     this.repResults = [];
     this.extras = 0;
+    this.fillLog = [];
     this.errors = 0;
     this.hitLog = [];
     this.displayRep = -1;
@@ -254,6 +273,7 @@ export class LessonPlayer {
     const rep = Math.floor(gs / steps);
     if (this.opts.reps && rep >= this.opts.reps) return;
     const step = gs % steps;
+    if (this.lesson.free && step === this.lesson.free[0]) this.fb.message('O TEU FILL!', 'perfect');
     for (const n of this.notesAt.get(step) || []) {
       this.expected.push({ t: g.t, step, pad: n.pad, group: PAD_GROUP[n.pad], rep, mark: n.mark, hand: n.hand, res: null, off: null, vel: 0, bpm: this.m.bpm });
     }
@@ -282,6 +302,20 @@ export class LessonPlayer {
     if (!best) {
       // o pedal do hi-hat a fechar (ex.: depois de um hi-hat aberto) não conta como nota a mais
       if (grp === 'hp') return;
+      // zona livre do treino de fills: só conta o tempo (encaixe na grelha de semicolcheias)
+      const fr = this.lesson.free, pos = fr && this.gridLog.length ? this.position(t) : null;
+      if (pos != null && pos >= 0) {
+        const steps = this.compiled.steps, st = pos % steps, rep = Math.floor(pos / steps);
+        if (st >= fr[0] - 0.5 && st < fr[1] - 0.5 && (!this.opts.reps || rep < this.opts.reps)) {
+          const per = this.lesson.sub / 4;            // passos por semicolcheia
+          const q = pos / per, off = (q - Math.round(q)) * per * this.m.spacingMs;
+          const j = judge(off, this.ctx.store.difficulty);
+          this.fillLog.push({ off, grade: j.grade, pad: hit.pad });
+          this.logHit(t, hit.pad, j.grade);
+          this.fb.show(j, off);
+          return;
+        }
+      }
       this.logHit(t, hit.pad, null);
       if (this.gridLog.length) { this.extras++; this.fb.message('NOTA A MAIS', 'off', PAD[hit.pad].name); }
       return;
@@ -415,6 +449,11 @@ export class LessonPlayer {
       for (const e of done) { const k = `${e.step}:${e.pad}`; stepAcc[k] = (stepAcc[k] || 0) + POINTS[e.res]; cnt[k] = (cnt[k] || 0) + 1; }
       for (const k in stepAcc) stepAcc[k] = Math.round(stepAcc[k] / cnt[k]);
       res = { mode: 'play', ...s, bpm, stars: starsFor(s.acc), extras: this.extras, reps: this.repResults.length, dur, stepAcc };
+      const fl = this.fillLog || [];
+      if (L.free) {
+        const ok = fl.filter(f => f.grade === 'perfect' || f.grade === 'good');
+        res.fill = { n: fl.length, ok: fl.length ? Math.round((ok.length / fl.length) * 100) : 0, mean: fl.length ? fl.reduce((a, f) => a + f.off, 0) / fl.length : null, toms: new Set(fl.map(f => f.pad)).size };
+      }
       // guardar progresso da lição
       const lessons = store.lessons || {};
       const rec = lessons[L.id] || { stars: 0, best: 0, bestBpm: 0, plays: 0 };
@@ -459,6 +498,9 @@ export class LessonPlayer {
       else if (res.mean != null && res.mean < -10) tip = `Estás a acelerar (${fmtMs(res.mean)}). Ouve o clique e relaxa.`;
       else if (res.mean != null && res.mean > 10) tip = `Estás atrasado (${fmtMs(res.mean)}). Antecipa um pouco.`;
       else if (res.dyn != null && res.dyn < 70) tip = 'O tempo está bom, mas trabalha a diferença de volume entre acentos e notas leves.';
+      else if (res.fill && res.fill.n < 3) tip = 'Na zona livre não tocaste quase nada. Experimenta 4 semicolcheias na tarola e depois começa a passar pelos toms.';
+      else if (res.fill && res.fill.ok < 70) tip = `Só ${res.fill.ok}% das notas do fill encaixaram nas semicolcheias. Faz fills mais simples (menos notas) até ficarem certinhos e volta a complicar.`;
+      else if (res.fill && res.fill.toms < 2) tip = 'Fill com bom tempo! Agora usa também os toms para dar mais cor.';
       else if (res.stars >= 3 && res.bpm < target) tip = `Perfeito! Sobe para ${Math.min(target, res.bpm + 5)} BPM.`;
       else if (res.stars >= 3) tip = 'Lição dominada no andamento alvo. Passa à próxima!';
       else tip = 'Vê no mapa da pauta (verde, amarelo, vermelho) onde perdes mais pontos e repete.';
@@ -473,13 +515,14 @@ export class LessonPlayer {
           <div class="stat"><div class="stat-v">${res.misses}</div><div class="stat-l">Falhadas${res.extras ? ` · ${res.extras} a mais` : ''}</div></div>
           <div class="stat"><div class="stat-v">${res.dyn == null ? '–' : Math.round(res.dyn) + '%'}</div><div class="stat-l">Dinâmica</div></div>
         </div>
+        ${res.fill ? `<div class="sub">Fill: ${res.fill.n} notas · ${res.fill.ok}% na grelha${res.fill.mean != null ? ' · desvio ' + fmtMs(res.fill.mean) : ''}</div>` : ''}
         <p class="tip">${esc(tip)}</p>
         <p class="hint">A pauta mostra agora onde acertaste (verde) e onde falhaste (vermelho).</p>
         <div class="row center">
           <button class="btn" data-a="close-results">Fechar</button>
           <button class="btn" data-a="again">Repetir</button>
           ${res.bpm < target ? '<button class="btn" data-a="faster">+5 BPM</button>' : ''}
-          <button class="btn primary" data-a="next">${this.block ? 'Continuar o plano' : 'Próxima lição'} ›</button>
+          ${L.gen && !this.block ? '<button class="btn primary" data-a="regen">🎲 Novo padrão</button>' : `<button class="btn primary" data-a="next">${this.block ? 'Continuar o plano' : 'Próxima lição'} ›</button>`}
         </div></div>`;
     }
     r.classList.remove('hidden');

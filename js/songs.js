@@ -5,7 +5,21 @@ import { FeedbackPanel, fmtMs, fmtDur, esc, diffSegHtml } from './ui.js';
 import { ChartPanel } from './chart-ui.js';
 import { READY } from './ready-songs.js';
 import { importEncore } from './encore.js';
+import { YOUTUBE } from './cloud-config.js';
 import { pickLevel, LEVEL_NAME } from './chart.js';
+import { playersData } from './storage.js';
+
+const starsFor = (acc) => acc >= 93 ? 3 : acc >= 80 ? 2 : acc >= 60 ? 1 : 0;
+const STAR = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
+
+// Pequeno gráfico de linha (SVG) com a precisão ao longo das sessões
+export function sparkline(vals, w = 160, h = 36) {
+  if (vals.length < 2) return '';
+  const lo = Math.max(0, Math.min(...vals) - 5), hi = Math.min(100, Math.max(...vals) + 5), span = Math.max(10, hi - lo);
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1) * (w - 6) + 3).toFixed(1)},${(h - 3 - (v - lo) / span * (h - 6)).toFixed(1)}`);
+  const last = pts[pts.length - 1].split(',');
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><polyline points="${pts.join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="3" fill="currentColor"/></svg>`;
+}
 
 const RATES = [0.5, 0.75, 0.9, 1];
 
@@ -89,6 +103,11 @@ export class Songs {
           <h2>As tuas músicas</h2>
           <div class="song-list" data-r="list"></div>
           <div class="add-song">
+            <input type="search" data-r="ytq" placeholder="Procurar música (ex.: Queen We Will Rock You)" enterkeyhint="search">
+            <button class="btn" data-a="ytsearch">Procurar</button>
+          </div>
+          <div class="yt-results" data-r="ytres"></div>
+          <div class="add-song">
             <input type="text" data-r="url" placeholder="Cola aqui o link do YouTube">
             <button class="btn primary" data-a="add">Adicionar</button>
           </div>
@@ -112,6 +131,7 @@ export class Songs {
               <div class="beat-dots" data-r="dots"></div>
               <div data-r="fb"></div>
               <div class="tip" data-r="tip">Carrega em ▶ e toca com a música. Cada nota é comparada com o tempo da música.</div>
+              <div class="song-after" data-r="after"></div>
             </div>
           </div>
           <div class="card song-controls hidden" data-r="controls">
@@ -121,6 +141,7 @@ export class Songs {
               <button class="btn" data-a="back5">−5 s</button>
               <button class="btn primary xl" data-a="play">▶</button>
               <button class="btn" data-a="fwd5">+5 s</button>
+              <button class="btn concert-btn" data-a="concert" title="A música toda, do início, a 100%, sem loops nem pausas. No fim: pontuação e tabela dos jogadores.">🎤 Concerto</button>
               <div class="time" data-r="time">0:00 / 0:00</div>
               <div class="seg rates" data-r="rates">${RATES.map(r => `<button data-v="${r}">${Math.round(r * 100)}%</button>`).join('')}</div>
               <span class="lbl">Exigência</span>${diffSegHtml(this.ctx.store.difficulty)}
@@ -130,7 +151,7 @@ export class Songs {
               <button class="btn" data-a="loopA">A</button>
               <button class="btn" data-a="loopB">B</button>
               <button class="btn" data-a="loopClear">Sem loop</button>
-              <label class="tog"><input type="checkbox" data-r="ramp"><span>Acelerar a cada volta</span></label>
+              <label class="mini">Velocidade <select data-r="ramp"><option value="off">fixa</option><option value="smart">sobe quando acertas ≥ 90%</option><option value="each">sobe a cada volta</option></select></label>
               <span class="sub" data-r="loopInfo">Marca o início (A) e o fim (B) da parte que queres repetir.</span>
             </div>
             <div class="row sc-sync">
@@ -147,7 +168,8 @@ export class Songs {
           </div>
           <div class="card chart-card hidden" data-r="chartCard"></div>
         </div>
-      </div>`;
+      </div>
+      <div class="overlay hidden" data-r="concertRes"></div>`;
     this.r = {};
     this.host.querySelectorAll('[data-r]').forEach(e => this.r[e.dataset.r] = e);
     this.fb = new FeedbackPanel(this.r.fb, () => this.ctx.store.difficulty);
@@ -155,6 +177,15 @@ export class Songs {
     this.host.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a) this.action(a, e);
+      const yr = e.target.closest('[data-yt]');
+      if (yr) return this.add(yr.dataset.yt, yr.dataset.title);
+      const rq = e.target.closest('[data-rq]');
+      if (rq) {
+        this.readyLevel = 0; this.renderReady();
+        const el = this.r.ready.querySelector(`.ready-item[data-ready="${rq.dataset.rq}"]`);
+        this.r.ytres.innerHTML = ''; this.r.ytq.value = '';
+        return el && this.addReady(rq.dataset.rq, el);
+      }
       const lvb = e.target.closest('[data-readylv]');
       if (lvb) { this.readyLevel = +lvb.dataset.readylv; return this.renderReady(); }
       const rd = e.target.closest('[data-ready]');
@@ -166,6 +197,7 @@ export class Songs {
     });
     this.host.querySelector('[data-a="tap"]').addEventListener('pointerdown', (e) => { e.preventDefault(); this.tap(performance.now(), false); });
     this.r.url.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.add(); });
+    this.r.ytq.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.ytSearch(); } });
     this.r.rates.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b || !this.player) return;
       const r = +b.dataset.v;
@@ -181,6 +213,9 @@ export class Songs {
       if (v >= 40 && v <= 240) { this.song.bpm = v; this.saveSongs(); this.renderSync(); }
     });
     this.r.click.addEventListener('change', () => { this.verifyClick = this.r.click.checked; this.lastClickK = null; });
+    this.r.ramp.addEventListener('change', () => { if (this.song) { this.song.ramp = this.r.ramp.value; this.saveSongs(); } });
+    this.r.after.addEventListener('click', (e) => this.afterAction(e.target.closest('[data-w]')?.dataset.w));
+    this.r.concertRes.addEventListener('click', (e) => { const b = e.target.closest('[data-cr]'); if (!b) return; this.r.concertRes.classList.add('hidden'); if (b.dataset.cr === 'again') this.startConcert(); });
   }
 
   show() { this.visible = true; this.renderLibrary(); this.applyTv(); }
@@ -272,18 +307,63 @@ export class Songs {
     }
   }
 
-  add() {
-    const id = parseYouTubeId(this.r.url.value);
+  // Pesquisa: primeiro nas músicas prontas; depois no YouTube (na app, com chave; senão abre o YouTube)
+  async ytSearch() {
+    const q = this.r.ytq.value.trim();
+    const out = this.r.ytres;
+    if (!q) { out.innerHTML = ''; return; }
+    const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ');
+    const words = norm(q).split(/\s+/).filter(w => w.length > 1);
+    const ready = READY.filter(R => !R.blocked && words.length && words.every(w => norm(`${R.artist} ${R.title}`).includes(w)));
+    let html = ready.length ? `<div class="sub small">Já está nas músicas prontas (com pauta e sincronizada):</div>${ready.map(R => `<button class="yt-item" data-rq="${R.key}"><b>${esc(R.title)}</b> <span class="sub">${esc(R.artist)}</span></button>`).join('')}` : '';
+    if (!YOUTUBE.apiKey) {
+      const url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q + ' drumless');
+      out.innerHTML = html + `<div class="hint small">Abre a pesquisa no YouTube, escolhe um vídeo "drumless" (sem bateria), toca em <b>Partilhar → Copiar link</b> e cola o link em baixo.</div>
+        <a class="btn sm" href="${url}" target="_blank" rel="noopener">Procurar "${esc(q)} drumless" no YouTube ↗</a>`;
+      return;
+    }
+    out.innerHTML = html + '<div class="hint small">A procurar…</div>';
+    try {
+      const api = 'https://www.googleapis.com/youtube/v3/';
+      const sr = await fetch(`${api}search?part=snippet&type=video&videoEmbeddable=true&maxResults=8&q=${encodeURIComponent(q + ' drumless')}&key=${YOUTUBE.apiKey}`).then(r => r.json());
+      if (sr.error) throw new Error(sr.error.message);
+      const ids = (sr.items || []).map(i => i.id.videoId).filter(Boolean);
+      const dur = {};
+      if (ids.length) {
+        const vr = await fetch(`${api}videos?part=contentDetails&id=${ids.join(',')}&key=${YOUTUBE.apiKey}`).then(r => r.json());
+        for (const v of vr.items || []) {
+          const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(v.contentDetails.duration) || [];
+          const sec = (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0);
+          dur[v.id] = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+        }
+      }
+      const txt = (h) => { const d = document.createElement('textarea'); d.innerHTML = h; return d.value; };
+      html += (sr.items || []).filter(i => i.id.videoId).map(i => {
+        const t = txt(i.snippet.title), ch = txt(i.snippet.channelTitle);
+        const drumless = /drumless|no drums|sem bateria|drum ?track|backing/i.test(t);
+        return `<button class="yt-item" data-yt="${i.id.videoId}" data-title="${esc(t)}">
+          <img src="${i.snippet.thumbnails?.default?.url || ''}" alt="" loading="lazy">
+          <span><b>${esc(t)}</b><span class="sub small">${esc(ch)}${dur[i.id.videoId] ? ' · ' + dur[i.id.videoId] : ''}${drumless ? ' · <span class="good">sem bateria</span>' : ''}</span></span></button>`;
+      }).join('') || '<div class="hint small">Nada encontrado. Experimenta outras palavras.</div>';
+      out.innerHTML = html;
+    } catch (err) {
+      out.innerHTML = html + `<div class="bad small">A pesquisa falhou (${esc(err.message || 'erro')}). Cola o link do YouTube em baixo.</div>`;
+    }
+  }
+
+  add(videoId, title) {
+    const id = videoId || parseYouTubeId(this.r.url.value);
     if (!id) { this.r.addMsg.textContent = 'Não reconheci esse link. Copia o link do vídeo do YouTube (Partilhar → Copiar link).'; return; }
     const list = this.songs;
     let s = list.find(x => x.videoId === id);
     if (!s) {
-      s = { id: 's' + Date.now().toString(36), videoId: id, title: 'Música nova', bpm: null, offset: null, beats: 4, grid: 2, nudge: 0, loopA: null, loopB: null, rate: 1, added: new Date().toISOString() };
+      s = { id: 's' + Date.now().toString(36), videoId: id, title: title ? title.replace(/\s*[([](?:drumless|no drums|sem bateria)[^)\]]*[)\]]/ig, '').trim() || 'Música nova' : 'Música nova', bpm: null, offset: null, beats: 4, grid: 2, nudge: 0, loopA: null, loopB: null, rate: 1, added: new Date().toISOString() };
       list.unshift(s);
       this.saveSongs(list);
     }
     this.r.url.value = '';
     this.r.addMsg.textContent = '';
+    if (videoId) { this.r.ytres.innerHTML = ''; this.r.ytq.value = ''; }
     this.renderLibrary();
     this.select(s.id);
   }
@@ -313,6 +393,9 @@ export class Songs {
     this.buildDots();
     this.fb.clear();
     this.fb.message('Pronto');
+    this.r.ramp.value = s.ramp || 'off';
+    this.lastRec = null; this.rec = null; this.lastWeak = null; this.replaying = false; this.concert = null;
+    this.renderAfter();
     try {
       const YT = await loadYouTubeApi();
       if (!this.player) {
@@ -351,6 +434,11 @@ export class Songs {
   onState(st) {
     const playBtn = this.host.querySelector('[data-a="play"]');
     playBtn.textContent = st === 1 ? '❚❚' : '▶';
+    if (st === 1 && !this.replaying && !this.rec) this.recStart();
+    if ((st === 2 || st === 0) && !this.replaying) this.recStop();
+    if (this.replaying && (st === 2 || st === 0)) this.replayEnd();
+    if (this.concert && st === 0) { this.concertEnd(); }
+    else if (this.concert && st === 2) { this.concertCancel('Concerto interrompido (pausa). Num concerto, a música vai do início ao fim sem parar.'); }
     if (st === 1) {
       // título real do vídeo
       const d = this.player.getVideoData?.();
@@ -429,11 +517,14 @@ export class Songs {
   action(a) {
     const p = this.player, s = this.song;
     if (a === 'add') return this.add();
+    if (a === 'ytsearch') return this.ytSearch();
     if (a === 'toLib') return this.showLibrary();
     if (a === 'tv') return this.setTv(!document.body.classList.contains('tv'));
     if (!p || !s || !p.getCurrentTime) return;
     const now = performance.now();
     const v = this.clock.at(now);
+    if (a === 'concert') return this.concert ? this.concertCancel('Concerto cancelado.') : this.startConcert();
+    if (this.concert && ['back5', 'fwd5', 'toStart', 'toA', 'loopA', 'loopB'].includes(a)) return this.fb.message('Num concerto não se salta', 'off');
     if (a === 'play') { if (p.getPlayerState() === 1) p.pauseVideo(); else { this.ctx.audio.ensure(); p.playVideo(); } }
     if (a === 'back5') p.seekTo(Math.max(0, v - 5), true);
     if (a === 'toStart') { p.seekTo(0, true); this.lastClickK = null; }
@@ -516,7 +607,7 @@ export class Songs {
   }
 
   onHit(hit) {
-    if (!this.visible || !this.song) return;
+    if (!this.visible || !this.song || this.replaying) return;
     if (this.syncing) {
       if (['snare', 'kick', 'rim'].includes(hit.pad)) this.tap(hit.time, true);
       return;
@@ -528,6 +619,7 @@ export class Songs {
     const j0 = Math.round(pos);
     const offMs = ((pos - j0) / (this.song.grid || 2)) * (60 / this.song.bpm) * 1000 / this.clock.rate;
     const j = judge(offMs, this.ctx.store.difficulty);
+    this.recHit(v, hit, j.grade);
     this.stats.add({ offset: offMs, grade: j.grade, points: j.points, pad: hit.pad, velocity: hit.velocity, muted: false });
     this.fb.show(j, offMs);
     this.fb.setTiming(this.stats.recent(32), this.stats.streak);
@@ -549,6 +641,11 @@ export class Songs {
         perfect: Math.round(s.perfect * 100), bestStreak: this.stats.bestStreak,
       };
       if (cs) Object.assign(rec, { chart: true, notes: cs.notes, notesHit: cs.hit, misses: cs.misses, extras: cs.extras });
+      rec.rate = this.song.rate || 1;
+      if (this.chartPanel.chart?.level) rec.level = this.chartPanel.chart.level;
+      if (this.concert) rec.concert = true;
+      this.lastWeak = cs?.weak && cs.weak.acc < 75 ? cs.weak : null;
+      this.lastHh = cs?.hh;
       this.ctx.addSession(rec);
       const st = this.ctx.store.songStats || {};
       const cur = st[this.song.id] || { best: 0, plays: 0 };
@@ -559,9 +656,174 @@ export class Songs {
       this.r.tip.textContent = cs
         ? `Sessão guardada: ${rec.accuracy}% · acertaste ${cs.hit} de ${cs.notes} notas da pauta${cs.extras ? `, ${cs.extras} a mais` : ''}. Desvio médio ${fmtMs(rec.mean)}.`
         : `Sessão guardada: ${rec.accuracy}% de precisão, desvio médio ${fmtMs(rec.mean)}. ${coachTip(s)}`;
+      if (this.lastHh != null && this.lastHh < 85) this.r.tip.textContent += ` Hi-hat aberto/fechado como na pauta: ${this.lastHh}% (vê o pedal).`;
       this.renderLibrary();
+      this.renderAfter();
     }
     this.stats.reset();
+  }
+
+  // ------------------------------------------------------------ depois de tocar: compassos difíceis, gravação, progresso
+  songSessions() {
+    return (this.ctx.store.sessions || []).filter(x => x.type === 'song' && x.songId === this.song?.id).reverse();
+  }
+
+  renderAfter() {
+    const box = this.r.after, s = this.song;
+    if (!box || !s) return;
+    const parts = [];
+    const w = this.lastWeak;
+    if (w) parts.push(`<div class="weak-box"><b>Compassos difíceis: ${w.a + 1}${w.b > w.a ? '–' + (w.b + 1) : ''}</b> <span class="sub">(${w.acc}% nesta sessão)</span>
+      <div class="row tight"><button class="btn sm primary" data-w="slow">Repetir devagar (75%)</button><button class="btn sm" data-w="exercise">Criar exercício</button></div></div>`);
+    if (this.lastRec?.hits.length >= 6) parts.push(`<div class="row tight"><button class="btn sm" data-w="replay">${this.replaying ? '■ Parar' : '▶ Ouvir a minha gravação'}</button><span class="sub small">${this.lastRec.hits.length} notas · ${fmtDur(this.lastRec.v1 - this.lastRec.v0)}</span></div>`);
+    const hist = this.songSessions().filter(x => (x.rate || 1) === 1 || x.bpmStart).slice(-14);
+    if (hist.length >= 2) {
+      const vals = hist.map(x => x.accuracy);
+      parts.push(`<div class="song-prog"><span class="sub small">Progresso nesta música</span>${sparkline(vals)}<span class="sub small">${vals[0]}% → ${vals[vals.length - 1]}% · melhor ${Math.max(...vals)}%</span></div>`);
+    }
+    box.innerHTML = parts.join('');
+  }
+
+  afterAction(w) {
+    const s = this.song, cp = this.chartPanel, wk = this.lastWeak;
+    if (!w || !s) return;
+    if (w === 'replay') return this.replaying ? this.replayEnd() : this.replay();
+    if (!wk || !cp.chart) return;
+    if (w === 'slow') {
+      const r = (this.rates || RATES).filter(x => x <= 0.75).pop() || (this.rates || [1])[0];
+      this.player.setPlaybackRate(r); s.rate = r; s.ramp = 'smart'; this.r.ramp.value = 'smart';
+      this.saveSongs(); this.syncSegs();
+      cp.loopBars(Math.max(0, wk.a), wk.b);
+      this.player.playVideo();
+      this.fb.message('A repetir devagar', 'perfect');
+    }
+    if (w === 'exercise') {
+      const title = `${s.title.replace(/\s*\(.*\)$/, '')} · compassos ${wk.a + 1}–${wk.b + 1}`;
+      this.ctx.createExercise?.(cp.barsToLesson(wk.a, wk.b, title));
+    }
+  }
+
+  // ------------------------------------------------------------ gravar e ouvir o que tocaste
+  recStart() { this.rec = { hits: [], v0: this.clock.at(performance.now()), v1: null }; }
+  recHit(v, hit, grade) {
+    if (!this.rec || this.replaying) return;
+    if (this.rec.hits.length && v < this.rec.hits[this.rec.hits.length - 1].v - 0.5) { this.recStop(); this.recStart(); }   // voltou atrás (loop): nova gravação
+    this.rec.hits.push({ v, pad: hit.pad, vel: hit.velocity, grade });
+  }
+  recStop() {
+    const r = this.rec; this.rec = null;
+    if (r && r.hits.length >= 6) { r.v0 = r.hits[0].v; r.v1 = r.hits[r.hits.length - 1].v; this.lastRec = r; this.renderAfter(); }
+  }
+
+  replay() {
+    const r = this.lastRec, p = this.player;
+    if (!r || !p) return;
+    this.replaying = true;
+    this.replayI = 0;
+    this.savedLoop = [this.song.loopA, this.song.loopB];
+    this.song.loopA = this.song.loopB = null;
+    this.chartPanel.hitLog = [];
+    p.seekTo(Math.max(0, r.v0 - 2), true);
+    this.ctx.audio.ensure();
+    p.playVideo();
+    this.fb.message('A ouvir a tua gravação', 'perfect');
+    this.renderAfter();
+  }
+  replayEnd() {
+    if (!this.replaying) return;
+    this.replaying = false;
+    if (this.savedLoop) { [this.song.loopA, this.song.loopB] = this.savedLoop; this.savedLoop = null; }
+    if (this.player?.getPlayerState?.() === 1) this.player.pauseVideo();
+    this.fb.message('Pronto');
+    this.renderAfter();
+  }
+  replayFrame(now, v) {
+    const r = this.lastRec;
+    if (v > r.v1 + 1.2) return this.replayEnd();
+    if (this.clock.jumped) { this.clock.jumped = false; this.replayI = r.hits.findIndex(h => h.v >= v); if (this.replayI < 0) this.replayI = r.hits.length; }
+    const audio = this.ctx.audio;
+    while (this.replayI < r.hits.length) {
+      const h = r.hits[this.replayI];
+      const perf = this.clock.perfOf(h.v);
+      if (perf > now + 150) break;
+      if (perf >= now - 10) {
+        audio.drum(h.pad, h.vel, audio.perfToAudio(perf), 0.9);
+        this.chartPanel.logHit(h.v, h.pad, h.grade);
+      }
+      this.replayI++;
+    }
+  }
+
+  // ------------------------------------------------------------ modo concerto
+  startConcert() {
+    const s = this.song, p = this.player;
+    if (!s || !p) return;
+    if (!this.chartPanel.synced && !this.synced) { this.fb.message('Sincroniza primeiro', 'off'); this.r.tip.textContent = 'Para o concerto contar pontos, a música precisa de pauta sincronizada (ou de estar sincronizada pelos tempos).'; return; }
+    this.finalize();
+    this.concert = { saved: { loopA: s.loopA, loopB: s.loopB, rate: s.rate || 1 } };
+    s.loopA = s.loopB = null;
+    p.setPlaybackRate(1); s.rate = 1;
+    this.syncSegs(); this.renderLoop();
+    this.chartPanel.resetRun(); this.chartPanel.resetCounts();
+    this.stats.reset();
+    this.host.querySelector('[data-a="concert"]').classList.add('on');
+    this.host.querySelector('[data-a="concert"]').textContent = '✕ Cancelar concerto';
+    p.seekTo(0, true);
+    this.ctx.audio.ensure();
+    p.playVideo();
+    this.fb.clear();
+    this.fb.message('CONCERTO', 'perfect');
+  }
+
+  concertRestore() {
+    const c = this.concert; this.concert = null;
+    if (!c) return;
+    const s = this.song;
+    Object.assign(s, { loopA: c.saved.loopA, loopB: c.saved.loopB });
+    this.saveSongs(); this.renderLoop();
+    const b = this.host.querySelector('[data-a="concert"]');
+    b.classList.remove('on'); b.textContent = '🎤 Concerto';
+  }
+
+  concertCancel(msg) {
+    const was = !!this.concert;
+    this.concertRestore();
+    if (was) { this.r.tip.textContent = msg; if (this.player?.getPlayerState?.() === 1) this.player.pauseVideo(); }
+  }
+
+  concertEnd() {
+    const s = this.song, cp = this.chartPanel;
+    const cs = cp.summary(), st = this.stats.summary();
+    const acc = cs ? cs.accuracy : st ? Math.round(st.accuracy) : null;
+    const lv = cp.chart?.level || 'tempo';
+    const streak = this.stats.bestStreak || 0;
+    this.concertRestore();
+    if (acc == null) return;
+    // recorde do jogador nesta música e versão
+    const stats = this.ctx.store.songStats || {};
+    const cur = stats[s.id] || { best: 0, plays: 0 };
+    const conc = cur.concert || {};
+    const prev = conc[lv]?.best ?? null;
+    if (prev == null || acc > prev) conc[lv] = { best: acc, date: new Date().toISOString() };
+    cur.concert = conc; stats[s.id] = cur; this.ctx.store.songStats = stats;
+    // tabela de todos os jogadores (a biblioteca de músicas é partilhada)
+    const me = this.ctx.store.name;
+    const board = playersData().map(pl => ({ name: pl.name, best: pl.songStats?.[s.id]?.concert?.[lv]?.best })).filter(x => x.best != null).sort((a, b) => b.best - a.best);
+    const stars = starsFor(acc);
+    this.r.concertRes.innerHTML = `<div class="overlay-card concert-card">
+      <div class="res-stars s${stars}">${STAR(stars)}</div>
+      <h1>${acc}%</h1>
+      <div class="sub">${esc(s.title)}${cp.chart?.level ? ' · versão ' + LEVEL_NAME[cp.chart.level] : ''}</div>
+      <div class="stats big">
+        ${cs ? `<div class="stat"><div class="stat-v">${cs.hit}/${cs.notes}</div><div class="stat-l">Notas certas</div></div>` : ''}
+        <div class="stat"><div class="stat-v">${streak}</div><div class="stat-l">Maior sequência</div></div>
+        <div class="stat"><div class="stat-v">${prev == null ? '–' : prev + '%'}</div><div class="stat-l">Recorde anterior</div></div>
+      </div>
+      ${prev != null && acc > prev ? '<p class="tip">Novo recorde!</p>' : ''}
+      ${board.length > 1 || (board.length === 1 && board[0].name !== me) ? `<h2>Tabela</h2><ol class="board">${board.map(x => `<li class="${x.name === me ? 'me' : ''}"><span>${esc(x.name)}</span><b>${x.best}%</b></li>`).join('')}</ol>` : ''}
+      <div class="row center"><button class="btn" data-cr="close">Fechar</button><button class="btn primary" data-cr="again">Outra vez</button></div>
+    </div>`;
+    this.r.concertRes.classList.remove('hidden');
   }
 
   // ------------------------------------------------------------ ciclo
@@ -575,6 +837,7 @@ export class Songs {
     this.r.time.textContent = `${fmtDur(v)} / ${fmtDur(dur)}`;
     this.chartPanel.frame(now);
     if (!this.clock.playing) { this.lastTick = now; return; }
+    if (this.replaying) { this.replayFrame(now, v); return; }
 
     // tempo de prática
     if (this.lastTick && now - this.lastTick > 500) { this.ctx.onPractice?.((now - this.lastTick) / 1000); this.lastTick = now; }
@@ -585,10 +848,20 @@ export class Songs {
     if (s.loopA != null && s.loopB != null && v >= s.loopB) {
       this.player.seekTo(s.loopA, true);
       this.lastClickK = null;
-      // treino de velocidade no loop: sobe para a velocidade seguinte a cada volta
-      if (this.r.ramp.checked && this.rates) {
-        const nextRate = this.rates.find(r => r > (s.rate || 1) + 1e-6);
-        if (nextRate) { this.player.setPlaybackRate(nextRate); s.rate = nextRate; this.saveSongs(); this.syncSegs(); this.fb.message(`Velocidade ${Math.round(nextRate * 100)}%`, 'perfect'); }
+      // treino de velocidade no loop: sobe a cada volta, ou só quando a volta correu bem
+      const mode = s.ramp || 'off', pass = this.chartPanel.passResult();
+      if (mode !== 'off' && this.rates) {
+        const cur = s.rate || 1;
+        const up = this.rates.find(r => r > cur + 1e-6), down = [...this.rates].reverse().find(r => r < cur - 1e-6);
+        let next = null, msg = '';
+        if (mode === 'each') next = up;
+        else if (pass && pass.n >= 4) {
+          if (pass.acc >= 90 && up) { next = up; msg = `${Math.round(pass.acc)}% ✓ `; }
+          else if (pass.acc < 60 && down) { next = down; msg = `${Math.round(pass.acc)}% · mais devagar `; }
+          else this.fb.message(`Volta: ${Math.round(pass.acc)}%`, pass.acc >= 90 ? 'perfect' : 'good');
+        }
+        if (next) { this.player.setPlaybackRate(next); s.rate = next; this.saveSongs(); this.syncSegs(); this.fb.message(`${msg}→ ${Math.round(next * 100)}%`, next > cur ? 'perfect' : 'off'); }
+        else if (mode === 'smart' && up == null && pass?.acc >= 90) this.fb.message(`${Math.round(pass.acc)}% a 100%! Experimenta a música toda.`, 'perfect');
       }
       return;
     }

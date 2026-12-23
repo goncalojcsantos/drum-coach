@@ -6,14 +6,15 @@ import { judge, SessionStats, consistencyLabel, coachTip, drawHistogram, diffSpe
 import { store, players, save, dayKey, addPracticeSeconds, addSession, streak, exportAll, importAll } from './storage.js';
 import { LessonPlayer } from './lesson-player.js';
 import { Plan } from './plan.js';
-import { Songs } from './songs.js';
+import { Songs, sparkline } from './songs.js';
+import { genSight, genFill } from './generators.js';
 import { LESSONS, LESSON, CATEGORIES, setCustom } from './lessons-data.js';
 import { Editor } from './editor.js';
 import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 import { bindGuides } from './guide.js';
 import { cloud, cloudConfigured } from './cloud.js';
 
-const VERSION = '2026.12.19c';
+const VERSION = '2026.12.23';
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
@@ -42,12 +43,23 @@ const audio = new AudioEngine();
 const input = new InputHub();
 const metro = new Metronome(audio);
 const stats = new SessionStats();
+// notas General MIDI de cada peça (se a configuração de pads não disser outra)
+const MODULE_NOTE = { kick: 36, snare: 38, rim: 40, hhClosed: 42, hhOpen: 46, hhPedal: 44, tom1: 48, tom2: 45, tom3: 43, crash: 49, ride: 51 };
 
 // ---------------------------------------------------------------- definições → motores
 function applySettings() {
   audio.volume = store.clickVolume;
   audio.clickSound = store.clickSound;
   input.setMap(store.noteMap || DEFAULT_MAP);
+  // som pelo módulo: usa as notas que o próprio módulo envia (configuração de pads)
+  const padNotes = {};
+  for (const [note, pad] of Object.entries(store.noteMap || DEFAULT_MAP)) if (!(pad in padNotes) || +note === MODULE_NOTE[pad]) padNotes[pad] = +note;
+  audio.module = {
+    send: (note, vel, at) => input.sendNote(note, vel, at),
+    clickVia: store.clickVia, drumsVia: store.drumsVia, timed: store.midiTimed !== false,
+    clickNote: store.clickNote || padNotes.rim || 37,
+    padNote: (pad) => padNotes[pad] || MODULE_NOTE[pad],
+  };
   const m = store.metro;
   Object.assign(metro, { bpm: m.bpm, beats: m.beats, sub: m.sub, accent: m.accent, subClick: m.subClick, countIn: m.countIn });
   metro.gap = { enabled: m.gap, play: m.gapPlay, mute: m.gapMute };
@@ -186,7 +198,7 @@ const dyn = {};        // pad → últimas velocities
 
 input.onHit((hit) => {
   // Som no modo de teste (o módulo real faz o seu próprio som)
-  if (hit.source !== 'midi' || store.monitorMidi) audio.drum(hit.pad, hit.velocity);
+  if (hit.source !== 'midi' || store.monitorMidi) audio.drum(hit.pad, hit.velocity, 0, 1, hit.source === 'midi' ? 'ipad' : 'auto');
 
   // Tempo de prática: conta o tempo entre pancadas com menos de 15 s de intervalo
   if (lastHitAt && hit.time - lastHitAt < 15000) addPracticeSeconds((hit.time - lastHitAt) / 1000);
@@ -519,6 +531,19 @@ $('kitSvgHost').addEventListener('pointerdown', (e) => {
   input.virtualHit(g.dataset.pad, 100, 'touch');
 });
 
+// posição do pedal do hi-hat (CC 4) e abafar dos pratos (aftertouch), enviados pelo módulo
+input.onPedal((v) => {
+  if (!dynVisible()) return;
+  $('hhGaugeFill').style.width = `${(1 - v / 127) * 100}%`;
+  $('hhGaugeTxt').textContent = v >= 110 ? `fechado (${v})` : v <= 20 ? `aberto (${v})` : `meio aberto (${v})`;
+});
+let chokes = 0;
+input.onChoke((pad) => {
+  chokes++;
+  if (pad) flashPad(pad, 30);
+  $('chokeTxt').textContent = `Pratos abafados (agarrados com a mão): ${chokes}`;
+});
+
 const flashTimers = {};
 function flashPad(pad, vel) {
   const ids = pad === 'hhOpen' ? ['hhOpen', 'hhClosed'] : [pad];
@@ -665,6 +690,26 @@ function initPrefs() {
   };
   $('prefColor').onchange = (e) => { store.colorBy = e.target.value; };
   $('prefMonitor').onchange = (e) => store.monitorMidi = e.target.checked;
+  // módulo de bateria
+  const modPref = (id, key, conv = (v) => v) => { $(id).onchange = (e) => { store[key] = conv(e.target.type === 'checkbox' ? e.target.checked : e.target.value); applySettings(); moduleHint(); }; };
+  modPref('prefClickVia', 'clickVia');
+  modPref('prefDrumsVia', 'drumsVia');
+  modPref('prefClickNote', 'clickNote', Number);
+  modPref('prefMidiTimed', 'midiTimed');
+  $('moduleTest').onclick = () => {
+    audio.ensure();
+    if (!input.canSend) { $('moduleMsg').innerHTML = '<span class="bad">Não encontro o módulo. Liga o kit (Configurar → 1. Ligar o kit).</span>'; return; }
+    const note = audio.module.clickNote, t0 = performance.now() + 400;
+    for (let i = 0; i < 4; i++) {
+      if (store.midiTimed !== false) input.sendNote(note, i ? 90 : 127, t0 + i * 500);
+      else setTimeout(() => input.sendNote(note, i ? 90 : 127), 400 + i * 500);
+    }
+    $('moduleMsg').textContent = 'Deves ouvir 4 cliques, um a cada meio segundo, nos auscultadores do módulo.';
+  };
+  $('moduleKitSend').onclick = () => {
+    const ok = input.sendProgram(+$('moduleKit').value || 1);
+    $('moduleMsg').innerHTML = ok ? 'Pedido enviado. Vê se o kit mudou no visor do módulo.' : '<span class="bad">Não encontro o módulo.</span>';
+  };
   // Apagar pede um segundo toque para confirmar
   $('delPlayer').onclick = () => {
     const btn = $('delPlayer');
@@ -679,6 +724,10 @@ function initPrefs() {
     openPlayerPicker();
   };
 }
+function moduleHint() {
+  const usesModule = store.clickVia === 'module' || store.drumsVia === 'module';
+  $('moduleMsg').innerHTML = !usesModule ? '' : input.canSend ? 'O som escolhido sai pelo módulo.' : '<span class="bad">O kit não está ligado: enquanto não estiver, o som sai pelo iPad.</span>';
+}
 function disarmDelete() {
   clearTimeout(delArmed); delArmed = null;
   $('delPlayer').classList.remove('armed'); $('delPlayer').textContent = 'Apagar jogador';
@@ -692,6 +741,11 @@ function refreshPrefs() {
   $('prefColor').value = store.colorBy || 'hand';
   $('prefVol').value = store.clickVolume;
   $('prefClick').value = store.clickSound;
+  $('prefClickVia').value = store.clickVia || 'ipad';
+  $('prefDrumsVia').value = store.drumsVia || 'ipad';
+  $('prefClickNote').value = String(store.clickNote || 0);
+  $('prefMidiTimed').checked = store.midiTimed !== false;
+  moduleHint();
   $('prefMonitor').checked = store.monitorMidi;
   $('calibBox').innerHTML = `Correção atual: <b>${store.calibMs} ms</b>`;
 }
@@ -747,6 +801,22 @@ function renderProgress() {
       <div class="sub">${done}/${list.length} concluídas${avg != null ? ` · precisão média ${avg}%` : ''}</div></div>`;
   }).join('');
 
+  // progresso por música (sessões guardadas, da mais antiga para a mais recente)
+  const LVN = { easy: 'Simples', medium: 'Média', hard: 'Avançada', expert: 'Completa' };
+  const bySong = new Map();
+  for (const x of [...(store.sessions || [])].reverse()) {
+    if (x.type !== 'song' || !x.songId || (x.rate && x.rate < 1)) continue;
+    (bySong.get(x.songId) || bySong.set(x.songId, []).get(x.songId)).push(x);
+  }
+  const songRows = (store.songs || []).filter(sg => bySong.get(sg.id)?.length).map(sg => {
+    const list = bySong.get(sg.id).slice(-14), vals = list.map(x => x.accuracy);
+    const conc = (store.songStats || {})[sg.id]?.concert || {};
+    const cTxt = Object.entries(conc).map(([lv, c]) => `${LVN[lv] || 'tempo'} ${c.best}%`).join(' · ');
+    return `<div class="sp-row"><div class="sp-title">${esc(sg.title)}<div class="sub small">${list.length} ${list.length === 1 ? 'sessão' : 'sessões'}${cTxt ? ' · 🎤 ' + cTxt : ''}</div></div>
+      ${sparkline(vals, 140, 32)}<div class="sp-num"><b>${vals[vals.length - 1]}%</b><div class="sub small">${vals.length > 1 ? `${vals[0]}% → ` : ''}melhor ${Math.max(...vals)}%</div></div></div>`;
+  });
+  $('songProg').innerHTML = songRows.join('') || '<div class="hint">Ainda não há sessões com músicas a 100% da velocidade.</div>';
+
   const subShort = { 1: '1/4', 2: '1/8', 3: 'Terc.', 4: '1/16', 6: '1/6' };
   const rows = (store.sessions || []).slice(0, 50).map(s => {
     const d = new Date(s.date);
@@ -795,8 +865,18 @@ const plan = new Plan({
   setupStatus: () => ({ connected: input.status === 'connected', padsDone: !!store.noteMap, calibDone: !!store.calibDone }),
   openSetup: () => showTab('setup'),
   openEditor: () => openEditor(),
+  openGen: (kind) => {
+    const lv = (store.genOpts || {})[kind];
+    const L = kind === 'sight' ? genSight(lv || 1) : genFill(lv || 2);
+    openLesson(L.id);
+  },
 }, $('todayHost'), $('libHost'));
-const songs = new Songs({ ...ctx, onPractice: (sec) => plan.addTime('song', null, sec) }, $('songsHost'));
+const songs = new Songs({
+  ...ctx,
+  onPractice: (sec) => plan.addTime('song', null, sec),
+  // compassos difíceis de uma música → exercício em "Os meus exercícios"
+  createExercise: (L) => { store.custom = [...(store.custom || []), L]; setCustom(store.custom); openLesson(L.id); },
+}, $('songsHost'));
 
 const editor = new Editor({
   audio, store,
@@ -941,3 +1021,8 @@ window.addEventListener('pagehide', () => save(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
 requestAnimationFrame(frame);
 if (new URLSearchParams(location.search).has('debug')) window.__dc = { audio, input, metro, stats, store, players, lessonPlayer, plan, songs, showTab };
+
+// Funcionar sem internet (lições, metrónomo, progresso). Os vídeos e as pautas novas precisam de rede.
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker:', err));
+}

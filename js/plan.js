@@ -15,6 +15,43 @@ const BLOCKS = [
 
 function lessonDone(rec) { return !!rec?.completed; }
 
+// ------------------------------------------------------------ desafio da semana
+// Escolhido de forma determinística pela semana (segunda a domingo) e pelo jogador;
+// o progresso calcula-se a partir das sessões e dos minutos guardados.
+function weekStart(d = new Date()) {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x;
+}
+function hashStr(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; }
+const CHALLENGES = [
+  { id: 'days',    title: 'Semana sem falhas', make: (g) => ({ target: 5, desc: `Pratica pelo menos ${Math.max(10, Math.round(g / 2))} minutos em 5 dias diferentes.` }),
+    count: (c, w, g) => w.days.filter(m => m >= Math.max(10, Math.round(g / 2)) * 60).length },
+  { id: 'minutes', title: 'Maratona', make: (g) => ({ target: g * 5, unit: 'min', desc: `Junta ${g * 5} minutos de prática esta semana.` }),
+    count: (c, w) => Math.floor(w.days.reduce((a, b) => a + b, 0) / 60) },
+  { id: 'stars',   title: 'Caçador de estrelas', make: () => ({ target: 3, desc: 'Consegue 3 estrelas em 3 lições diferentes.' }),
+    count: (c, w) => new Set(w.sessions.filter(x => x.type === 'lesson' && x.stars >= 3).map(x => x.lessonId)).size },
+  { id: 'song',    title: 'Música a sério', make: () => ({ target: 1, desc: 'Toca uma música inteira à velocidade normal com pelo menos 85% de precisão.' }),
+    count: (c, w) => w.sessions.filter(x => x.type === 'song' && !(x.rate < 1) && x.accuracy >= 85 && x.n >= 100).length ? 1 : 0 },
+  { id: 'songs3',  title: 'Repertório', make: () => ({ target: 3, desc: 'Toca 3 músicas diferentes (velocidade normal, 70% ou mais).' }),
+    count: (c, w) => new Set(w.sessions.filter(x => x.type === 'song' && !(x.rate < 1) && x.accuracy >= 70).map(x => x.songId)).size },
+  { id: 'lessons', title: 'Explorador', make: () => ({ target: 6, desc: 'Faz 6 lições diferentes esta semana (qualquer resultado).' }),
+    count: (c, w) => new Set(w.sessions.filter(x => x.type === 'lesson').map(x => x.lessonId)).size },
+];
+export function weeklyChallenge(store) {
+  const ws = weekStart(), key = dayKey(ws);
+  const goal = store.goal || 20;
+  const ch = CHALLENGES[hashStr(key + ':' + (store.id || store.name || '')) % CHALLENGES.length];
+  const days = [];
+  for (let i = 0; i < 7; i++) { const d = new Date(ws); d.setDate(d.getDate() + i); days.push((store.days || {})[dayKey(d)] || 0); }
+  const sessions = (store.sessions || []).filter(x => x.date && new Date(x.date) >= ws);
+  const info = ch.make(goal);
+  const have = Math.min(info.target, ch.count(ch, { days, sessions }, goal));
+  const end = new Date(ws); end.setDate(end.getDate() + 7);
+  const daysLeft = Math.max(0, Math.ceil((end - Date.now()) / 86400000));
+  return { id: ch.id, week: key, title: ch.title, ...info, have, done: have >= info.target, daysLeft };
+}
+
 // Próxima lição recomendada numa ou mais categorias
 export function nextLesson(cats, recs) {
   for (const cat of cats) {
@@ -120,6 +157,7 @@ export class Plan {
           ${next ? `<button class="btn primary xl" data-block="${next.id}">${spent > 0 ? 'Continuar' : 'Começar'}: ${esc(next.name)} ›</button>` : '<div class="done-badge">Muito bem. Volta amanhã para um plano novo.</div>'}
         </div>
         ${this.setupCard()}
+        ${this.challengeCard()}
         <div class="card blocks">
           ${blocks.map((b, i) => `
             <div class="block ${b.done ? 'done' : ''} ${next && next.id === b.id ? 'current' : ''}" data-block="${b.id}">
@@ -139,6 +177,21 @@ export class Plan {
           <div class="hint">O plano adapta-se: quando concluis uma lição (2 estrelas a 80% do andamento alvo), o plano seguinte já traz a próxima.</div>
         </div>
       </div>`;
+  }
+
+  challengeCard() {
+    const c = weeklyChallenge(this.ctx.store);
+    // guardar desafios cumpridos (para o histórico de troféus)
+    const won = this.ctx.store.challenges || {};
+    if (c.done && !won[c.week]) { won[c.week] = c.id; this.ctx.store.challenges = won; }
+    const nWon = Object.keys(won).length;
+    return `<div class="card challenge ${c.done ? 'done' : ''}">
+      <div class="row-between"><h2>🏆 Desafio da semana</h2><span class="sub">${c.done ? 'Cumprido!' : c.daysLeft === 1 ? 'Último dia' : `Faltam ${c.daysLeft} dias`}</span></div>
+      <div class="ch-title">${esc(c.title)}</div>
+      <div class="hint">${esc(c.desc)}</div>
+      <div class="progress"><div style="width:${(c.have / c.target) * 100}%"></div></div>
+      <div class="sub">${c.have} / ${c.target}${c.unit ? ' ' + c.unit : ''}${nWon ? ` · ${nWon} ${nWon === 1 ? 'desafio cumprido' : 'desafios cumpridos'} até hoje` : ''}</div>
+    </div>`;
   }
 
   setupCard() {
@@ -185,7 +238,7 @@ export class Plan {
       return `<section class="cat">
         <div class="cat-head"><h2>${esc(cat.name)}</h2><span class="sub">${esc(cat.desc)}</span>${mine ? '' : `<span class="cat-count">${done}/${list.length}</span>`}</div>
         ${mine ? '' : `<div class="progress"><div style="width:${(done / list.length) * 100}%"></div></div>`}
-        <div class="lesson-cards">${mine ? '<button class="lcard create" data-create="1"><div class="lc-plus">+</div><div class="lc-title">Criar exercício</div><div class="sub">Escreve um groove ou o trabalho de casa do professor</div></button>' : ''}${list.map((l, i) => {
+        <div class="lesson-cards">${cat.id === 'read' ? '<button class="lcard gen" data-gen="sight"><div class="lc-plus">🎲</div><div class="lc-title">Leitura à primeira vista</div><div class="sub">Padrões novos sempre que quiseres, em 5 níveis</div></button>' : ''}${cat.id === 'fill' ? '<button class="lcard gen" data-gen="fill"><div class="lc-plus">🎲</div><div class="lc-title">Treino de fills</div><div class="sub">Groove + espaço livre para inventares o teu fill</div></button>' : ''}${mine ? '<button class="lcard create" data-create="1"><div class="lc-plus">+</div><div class="lc-title">Criar exercício</div><div class="sub">Escreve um groove ou o trabalho de casa do professor</div></button>' : ''}${list.map((l, i) => {
           const r = recs[l.id];
           const cls = r?.mastered ? 'mastered' : r?.completed ? 'completed' : next && next.id === l.id ? 'next' : '';
           return `<button class="lcard ${cls}" data-lesson="${l.id}">
@@ -201,6 +254,8 @@ export class Plan {
 
   onClick(e) {
     if (e.target.closest('[data-create]')) return this.ctx.openEditor?.();
+    const gb = e.target.closest('[data-gen]');
+    if (gb) return this.ctx.openGen?.(gb.dataset.gen);
     const su = e.target.closest('[data-setup]');
     if (su) {
       if (su.dataset.setup === 'dismiss') { this.ctx.store.setupDismissed = true; this.renderToday(); }

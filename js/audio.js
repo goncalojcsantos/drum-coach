@@ -7,6 +7,21 @@ export class AudioEngine {
     this.volume = 0.8;
     this.clickSound = 'beep';
     this._offset = null; // smoothed (performance ms − audio ms)
+    // Som pelo módulo de bateria (MIDI): { send(note, vel, perfMs) → bool, clickVia, drumsVia, clickNote, padNote(pad), timed }
+    this.module = null;
+  }
+
+  // Envia uma nota para o módulo no instante t (relógio de áudio). Devolve false se não deu.
+  _toModule(note, vel, t) {
+    const m = this.module;
+    if (!m || !note || !this.ctx) return false;
+    const perf = this.audioToPerf(t);
+    if (m.timed) return m.send(note, vel, perf);
+    // envio imediato (para apps que ignoram o instante pedido): espera até à hora certa
+    const wait = perf - performance.now();
+    if (wait <= 4) return m.send(note, vel, performance.now());
+    setTimeout(() => m.send(note, vel, performance.now()), wait - 2);
+    return true;
   }
 
   // Must be called from a tap/click the first time (iPad audio unlock).
@@ -64,6 +79,7 @@ export class AudioEngine {
     const ctx = this.ctx;
     const vol = this.volume * [1, 0.7, 0.35][level];
     if (vol <= 0) return;
+    if (this.module?.clickVia === 'module' && this._toModule(this.module.clickNote, [127, 90, 50][level] * Math.min(1, this.volume + 0.2), time)) return;
     const g = ctx.createGain();
     g.connect(this.master);
     if (this.clickSound === 'wood') {
@@ -96,9 +112,11 @@ export class AudioEngine {
   }
 
   // Simple synthesized drum kit, for test mode without the real kit.
-  drum(pad, velocity = 100, time = 0, gain = 1) {
+  // via: 'auto' (módulo se escolhido nas definições) ou 'ipad' (sempre sintetizado aqui)
+  drum(pad, velocity = 100, time = 0, gain = 1, via = 'auto') {
     const ctx = this.ensure();
     const t = Math.max(time, ctx.currentTime);
+    if (via === 'auto' && this.module?.drumsVia === 'module' && this._toModule(this.module.padNote(pad), (velocity || 100) * Math.min(1, gain + 0.25), t)) return;
     const v = (Math.min(127, velocity || 100) / 127) ** 1.5 * 0.9 * gain;
     const out = ctx.createGain();
     out.connect(this.master);

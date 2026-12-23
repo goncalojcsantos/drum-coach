@@ -13,6 +13,10 @@ const DEVICE_DEFAULTS = {
   calibDone: false,
   custom: [],             // exercícios criados no editor (partilhados)
   setupDismissed: false,
+  clickVia: 'ipad',       // clique do metrónomo: 'ipad' ou 'module' (sons do módulo, por MIDI)
+  drumsVia: 'ipad',       // bateria da pauta / gravações: 'ipad' ou 'module'
+  clickNote: 0,           // nota do clique no módulo (0 = a do aro da tarola)
+  midiTimed: true,        // envia as notas com o instante marcado (false = espera e envia na hora)
 };
 
 const PLAYER_DEFAULTS = {
@@ -99,6 +103,9 @@ export const players = {
   },
 };
 
+// Resumo de todos os jogadores (para tabelas de pontuação entre jogadores)
+export function playersData() { return state.players.map(p => ({ id: p.id, name: p.name, songStats: p.songStats || {}, sessions: p.sessions || [] })); }
+
 // Cópia de segurança (todos os jogadores e definições)
 export function exportAll() { return JSON.stringify({ app: 'drumcoach', v: 2, saved: new Date().toISOString(), state }); }
 export function importAll(text) {
@@ -110,7 +117,7 @@ export function importAll(text) {
 
 // ---- sincronização (cloud.js)
 // Definições que dependem do aparelho/app e não se copiam de outro aparelho
-const LOCAL_ONLY = ['calibMs', 'calibDone', 'monitorMidi', 'clickVolume', 'setupDismissed'];
+const LOCAL_ONLY = ['calibMs', 'calibDone', 'monitorMidi', 'clickVolume', 'setupDismissed', 'clickVia', 'drumsVia', 'clickNote', 'midiTimed'];
 export const getState = () => state;
 
 function normalize(raw) {
@@ -180,6 +187,7 @@ function mergePlayer(a, b) {
     out[f] = {};
     for (const k of new Set([...Object.keys(n[f] || {}), ...Object.keys(o[f] || {})])) out[f][k] = better(n[f]?.[k], o[f]?.[k]);
   }
+  out.challenges = { ...(o.challenges || {}), ...(n.challenges || {}) };   // desafios da semana cumpridos
   return out;
 }
 

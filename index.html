@@ -138,6 +138,12 @@
         <div class="card kit-card">
           <div id="kitSvgHost"></div>
           <p class="hint center">Bate em qualquer pad (ou toca aqui no ecrã). A cor acende conforme a força.</p>
+          <div class="hh-gauge" id="hhGauge">
+            <div class="row-between"><b>Pedal do hi-hat</b><span class="sub" id="hhGaugeTxt">à espera do módulo…</span></div>
+            <div class="hh-track"><div class="hh-fill" id="hhGaugeFill"></div></div>
+            <div class="sub small">O Nitro diz à app quanto o pedal está carregado (0 = aberto, 127 = fechado). A app usa isto para avisar quando o hi-hat devia estar aberto ou fechado.</div>
+            <div class="sub small" id="chokeTxt"></div>
+          </div>
         </div>
         <div class="card">
           <h2>Dinâmica</h2>
@@ -166,6 +172,11 @@
         <div class="card wide">
           <h2>Competências</h2>
           <div class="skills" id="skills"></div>
+        </div>
+        <div class="card wide">
+          <h2>Músicas</h2>
+          <p class="hint">A precisão em cada música ao longo das sessões (a 100% da velocidade) e o melhor concerto.</p>
+          <div class="song-progress" id="songProg"></div>
         </div>
         <div class="card wide">
           <h2>Sessões</h2>
@@ -243,6 +254,18 @@
           <div class="pref"><label>Som do clique</label>
             <select id="prefClick"><option value="beep">Bip</option><option value="wood">Bloco de madeira</option><option value="cow">Cowbell</option></select></div>
           <label class="tog"><input type="checkbox" id="prefMonitor"><span>O iPad também toca sons de bateria (normalmente é o módulo que toca)</span></label>
+          <h2 class="mt">Módulo de bateria (Nitro)</h2>
+          <p class="hint">A app pode tocar pelo próprio módulo (sons do kit, nos auscultadores do módulo), em vez de pelo iPad. Precisa do kit ligado por USB.</p>
+          <div class="pref"><label>Clique do metrónomo</label><select id="prefClickVia"><option value="ipad">iPad</option><option value="module">Módulo (som do kit)</option></select></div>
+          <div class="pref"><label>Som do clique no módulo</label><select id="prefClickNote"><option value="0">Aro da tarola</option><option value="44">Pedal do hi-hat</option><option value="51">Ride</option><option value="42">Hi-hat fechado</option></select></div>
+          <div class="pref"><label>Bateria da pauta e gravações</label><select id="prefDrumsVia"><option value="ipad">iPad</option><option value="module">Módulo (sons do kit)</option></select></div>
+          <div class="row"><button class="btn" id="moduleTest">Testar som do módulo</button>
+            <label class="tog"><input type="checkbox" id="prefMidiTimed"><span>Envio agendado (desliga se os 4 cliques do teste saírem todos juntos)</span></label></div>
+          <div class="hint small" id="moduleMsg"></div>
+          <details class="adv"><summary>Mudar o kit do módulo (experimental)</summary><div class="adv-body">
+            <div class="row"><label class="mini">Kit <input type="number" id="moduleKit" min="1" max="40" value="1"></label><button class="btn sm" id="moduleKitSend">Enviar</button></div>
+            <p class="sub small">Envia uma mudança de programa (Program Change). Se o kit no visor do módulo não mudar, o módulo não aceita este comando.</p>
+          </div></details>
           <div class="hint small">Teste com teclado: Z bombo · X tarola · C hi-hat · V hi-hat aberto · A/S/D toms · Q crash · W ride</div>
           <h2 class="mt">Sincronização na nuvem</h2>
           <div id="cloudBox">

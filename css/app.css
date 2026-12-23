@@ -524,3 +524,62 @@ body.tv .song-controls .sc-transport .lbl { display: none; }
 .code-show { font-family: ui-monospace, Menlo, monospace; font-size: 18px; letter-spacing: 1px; user-select: all; -webkit-user-select: all; }
 .cloud-banner { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 60; background: var(--card); border: 1px solid var(--line);
   border-radius: var(--radius); padding: 10px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.35); display: flex; gap: 10px; align-items: center; }
+
+/* pedal do hi-hat (Kit) */
+.hh-gauge { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.hh-track { height: 14px; border-radius: 7px; background: #2a3052; overflow: hidden; }
+.hh-fill { height: 100%; width: 0; background: linear-gradient(90deg, #14b8a6, #5eead4); transition: width .06s linear; }
+
+/* ---------- secções da música ---------- */
+.sec-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 2px; }
+.sec-bar:empty { display: none; }
+.sec-btn { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: #232846; color: var(--text); cursor: pointer; }
+.sec-btn:active { transform: scale(.96); }
+.sec-btn.cur { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2) inset; }
+.sec-btn.all { background: transparent; color: var(--muted); }
+
+/* ---------- depois de tocar uma música ---------- */
+.song-after { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.song-after:empty { display: none; }
+.weak-box { background: rgba(248,113,113,.08); border: 1px solid rgba(248,113,113,.35); border-radius: 12px; padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.weak-box .row { gap: 8px; }
+.song-prog { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.spark { color: var(--accent2); flex: none; }
+
+/* ---------- concerto ---------- */
+.concert-btn.on { background: linear-gradient(90deg, var(--accent), #ff5c8a); border-color: transparent; color: #fff; }
+.concert-card h1 { font-size: 54px; margin: 4px 0; }
+.board { list-style: none; counter-reset: pos; padding: 0; margin: 0 auto 16px; max-width: 320px; text-align: left; }
+.board li { counter-increment: pos; display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 10px; }
+.board li::before { content: counter(pos) "."; color: var(--muted); width: 22px; }
+.board li span { flex: 1; }
+.board li.me { background: rgba(124,92,255,.18); }
+.board li:first-child b { color: var(--good); }
+
+/* ---------- progresso por música ---------- */
+.song-progress { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.sp-row { display: grid; grid-template-columns: 1fr auto 130px; align-items: center; gap: 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+.sp-row:first-child { border-top: 0; }
+.sp-title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sp-num { text-align: right; }
+.sp-num b { font-size: 20px; }
+@media (max-width: 700px) { .sp-row { grid-template-columns: 1fr 90px; } .sp-row .spark { display: none; } }
+
+/* ---------- desafio da semana ---------- */
+.card.challenge { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
+.card.challenge .ch-title { font-size: 20px; font-weight: 700; }
+.card.challenge.done { border-color: var(--good); box-shadow: 0 0 0 1px rgba(250,204,21,.4) inset; }
+.card.challenge.done .progress > div { background: var(--good); }
+
+/* ---------- lições geradas ---------- */
+.lcard.gen { border-style: dashed; border-color: var(--accent2); align-items: flex-start; }
+.gen-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.gen-bar select { font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 10px; background: #232846; color: var(--text); border: 1px solid var(--line); max-width: 280px; }
+
+/* ---------- pesquisa de músicas ---------- */
+.yt-results { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.yt-results:empty { display: none; }
+.yt-item { font: inherit; text-align: left; display: flex; gap: 10px; align-items: center; background: #232846; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; color: var(--text); cursor: pointer; }
+.yt-item img { width: 80px; height: 45px; object-fit: cover; border-radius: 6px; flex: none; background: #000; }
+.yt-item > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.yt-item .good { color: var(--perfect); }
