@@ -29,6 +29,7 @@ A drum practice web app for iPad and electronic drum kits (built around the Ales
 - **Weekly challenge** on the Hoje screen, different every week for each player.
 - **Nitro module features:** hi-hat pedal openness gauge (CC4) and open/closed hi-hat checking in songs, cymbal-choke detection, and optional MIDI out: hear the click or the chart's drums through the module's own sounds, and switch the module's kit from the app.
 - **Control from the drums:** crash twice to start, crash + ride together to stop, floor tom twice to go back to the start or loop point. Works in songs, lessons and the metronome. The stop gesture is ignored when the music itself asks for those cymbals (chart has crash/ride at that moment, lesson uses crash/ride or has a free fill zone, or the song has no synced chart).
+- **Simple screen while playing:** in songs, the options hide while the music plays (video small, feedback, score and lanes only) and come back on pause; can be turned off in Configurar. TV mode shows only the essentials with every piece in a fixed grid slot.
 - **Explained in the app:** a short visible line under the play controls lists the drum commands, and ❓ buttons open step-by-step guides for the drum commands, every song button, the backing beat and the lesson options (no hover needed on iPad).
 - **Backing beat** in the metronome (rock, 16ths, half-time, feet only), optionally leaving every 4th bar free for fills.
 - **Dynamics in songs:** accents and ghost notes are checked when the chart has them.

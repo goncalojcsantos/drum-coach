@@ -22,7 +22,7 @@ import { cloud, cloudConfigured } from './cloud.js';
 const errRing = [];
 window.addEventListener('error', (e) => { errRing.push(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}`); if (errRing.length > 10) errRing.shift(); });
 window.addEventListener('unhandledrejection', (e) => { errRing.push('promise: ' + String(e.reason?.message || e.reason).slice(0, 200)); if (errRing.length > 10) errRing.shift(); });
-const VERSION = '2026.12.23f';
+const VERSION = '2026.12.23g';
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
@@ -1166,8 +1166,10 @@ function applySimple() {
   padCtl.enabled = store.padControl !== false;
   document.body.classList.toggle('no-padctl', !padCtl.enabled);
   if ($('prefPadControl')) $('prefPadControl').checked = padCtl.enabled;
+  if ($('prefFocusPlay')) $('prefFocusPlay').checked = store.focusPlay !== false;
 }
 $('prefShowAll').onchange = (e) => { store.showAll = e.target.checked; save(); applySimple(); };
+$('prefFocusPlay').onchange = (e) => { store.focusPlay = e.target.checked; save(); };
 $('prefPadControl').onchange = (e) => { store.padControl = e.target.checked; padCtl.enabled = e.target.checked; document.body.classList.toggle('no-padctl', !padCtl.enabled); save(); };
 $('tourAgain').onclick = () => runTour($('tourOverlay'), { onDone: () => { store.tourDone = true; } });
 

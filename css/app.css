@@ -341,9 +341,10 @@ td.what { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
   .brand { display: none; }
 }
 
-.song-top { display: grid; grid-template-columns: 1.35fr 1fr; gap: 12px; align-items: stretch; }
+.song-top { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }   /* o vídeo é só a referência: pequeno */
 .song-top .player-card { display: flex; align-items: center; }
-.song-top .yt-wrap { max-height: 40vh; margin: 0 auto; }
+.song-top .yt-wrap { max-height: 26vh; width: auto; height: 26vh; margin: 0 auto; }
+body.song-playing .song-top .yt-wrap { height: 18vh; }
 .song-top .player-card { justify-content: center; }
 .song-fb-card .judge-word { font-size: 30px; }
 .song-fb-card .stat-v { font-size: 20px; }
@@ -483,41 +484,60 @@ a.btn, label.btn { display: inline-block; text-decoration: none; }
 .song-controls.has-chart .sc-sync, .song-controls.has-chart .sync-msg { display: none; }
 .lvl-pick { display: flex; align-items: center; gap: 6px; }
 
-/* Modo TV (iPad ligado à televisão por HDMI): sem menu; em cima vídeo 16:9 | "Pronto" | comandos; o resto é pauta + pistas */
+/* Modo TV (iPad ligado à televisão por HDMI): sem menu; em cima vídeo | avaliação | comandos essenciais; em baixo mapa, secções, pauta e pistas.
+   Todas as peças têm lugar fixo na grelha (o que não tem lugar fica escondido), para nada empurrar a pauta para fora do ecrã. */
 .tv-btn { margin-left: auto; flex: none; }
 .tv-btn.on { background: var(--accent); color: #fff; }
 body.tv .topbar { display: none; }
-body.tv #view-songs { padding: 8px 12px; overflow: hidden; }
-body.tv .song-main { height: calc(100vh - 16px - env(safe-area-inset-top)); display: grid; gap: 8px;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: auto auto auto auto auto minmax(0, 1fr); }
+body.tv #view-songs { padding: 6px 10px; overflow: hidden; }
+body.tv .song-main { height: calc(100vh - 12px - env(safe-area-inset-top)); height: calc(100dvh - 12px - env(safe-area-inset-top)); display: grid; gap: 6px;
+  grid-template-columns: auto minmax(0, 1fr) minmax(170px, 230px); grid-template-rows: auto auto auto auto auto minmax(0, 1fr); }
+body.tv .song-main > * { margin: 0; min-width: 0; }
 body.tv .song-bar { grid-column: 1 / -1; grid-row: 1; }
-body.tv .song-bar-title { font-size: 22px; }
+body.tv .song-bar-title { font-size: 20px; }
 body.tv .song-top { display: contents; }
-body.tv .song-top .player-card { grid-column: 1; grid-row: 2 / 4; align-self: start; padding: 6px; }
-body.tv .song-top .yt-wrap { height: 30vh; width: auto; max-height: none; aspect-ratio: 16 / 9; }
-body.tv .song-fb-card { grid-column: 2; grid-row: 2 / 4; padding: 8px 12px; gap: 6px; justify-content: center; }
+body.tv .song-top .player-card { grid-column: 1; grid-row: 2; padding: 4px; }
+body.tv .song-top .yt-wrap { height: 17vh; width: auto; max-height: none; aspect-ratio: 16 / 9; }
+body.tv .song-fb-card { grid-column: 2; grid-row: 2; padding: 6px 10px; gap: 4px; justify-content: center; max-height: calc(17vh + 10px); overflow-y: auto; }
 body.tv .song-fb-card .beat-dots { margin: 2px 0; }
-body.tv .song-fb-card .judge-word { font-size: 40px; }
-body.tv .song-fb-card .stat-v { font-size: 22px; }
-body.tv .song-controls { grid-column: 3; grid-row: 2; padding: 8px 10px; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
-body.tv .song-controls .row { margin-top: 0; flex-wrap: wrap; gap: 6px; }
-body.tv .song-controls .btn { padding: 9px 12px; font-size: 15px; }
-body.tv .song-controls .btn.xl { padding: 9px 20px; }
-/* sem pauta: o cartão de procura ocupa a parte de baixo; com pauta, os filhos entram na grelha:
-   a linha Versão/Pauta/Ouvir vai para a coluna dos comandos e a pauta + pistas ficam com toda a largura */
-body.tv .chart-card:not(.hidden):not(.with-chart) { grid-column: 1 / -1; grid-row: 4 / 7; min-height: 0; overflow-y: auto; }
-body.tv .chart-card.with-chart:not(.hidden) { display: contents; }
-body.tv .chart-card.with-chart .chart-head { grid-column: 3; grid-row: 3; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
-body.tv .chart-card.with-chart .chart-tools { margin-left: 0; flex-wrap: wrap; gap: 6px; }
-body.tv .chart-card.with-chart .chart-map { grid-column: 1 / -1; grid-row: 4; height: 36px; margin-top: 0; }
-body.tv .chart-card.with-chart .chart-nt { grid-column: 1 / -1; grid-row: 5; margin-top: 0; }
-body.tv .chart-card.with-chart .chart-hw { grid-column: 1 / -1; grid-row: 6; margin-top: 0; height: 100% !important; min-height: 110px; align-self: stretch; }
-body.tv .song-controls .sc-sync, body.tv .song-controls .sync-msg, body.tv [data-r="loopInfo"],
-body.tv .chart-sync, body.tv .chart-card [data-r="cmsg"], body.tv .chart-head h2, body.tv .chart-head > .sub,
-body.tv .chart-head [data-guide], body.tv .song-fb-card .tip { display: none; }
+body.tv .song-fb-card .judge-word { font-size: 30px; }
+body.tv .song-fb-card .stat-v { font-size: 20px; }
+/* Modo TV: avaliação numa grelha compacta: palavra | barra do tempo, e os números por baixo */
+body.tv .song-fb-card .beat-dots, body.song-playing .song-fb-card .beat-dots { display: none; }
+body.tv .song-fb-card [data-r="fb"], body.song-playing .song-fb-card [data-r="fb"] { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: center; }
+body.tv .song-fb-card [data-r="fb"] .stats, body.song-playing .song-fb-card [data-r="fb"] .stats { grid-column: 1 / -1; margin: 0; gap: 6px; }
+body.tv .song-fb-card .stat, body.song-playing .song-fb-card .stat { padding: 2px 4px; }
+body.tv .song-fb-card .stat-l, body.song-playing .song-fb-card .stat-l { font-size: 11px; }
+body.tv .song-fb-card .meter, body.song-playing .song-fb-card .meter { margin: 0; }
+body.song-playing:not(.tv) .song-bar { display: none; }
+body.song-playing:not(.tv) .song-fb-card { padding: 8px 12px; justify-content: center; }
+body.tv .song-controls { grid-column: 3; grid-row: 2; padding: 8px; display: flex; flex-direction: column; justify-content: center; gap: 6px; max-height: calc(17vh + 10px); overflow-y: auto; }
+body.tv .song-controls .row { margin-top: 0; flex-wrap: wrap; gap: 6px; justify-content: center; }
+body.tv .song-controls .btn { padding: 8px 10px; font-size: 15px; }
+body.tv .song-controls .btn.xl { padding: 8px 18px; }
 body.tv .song-controls .row > * { margin-left: 0; }
 body.tv .song-controls .time { min-width: 0; font-size: 15px; }
-body.tv .song-controls .sc-transport .lbl { display: none; }
+/* no Modo TV só ficam os comandos de tocar: o resto muda-se fora do Modo TV */
+body.tv .song-controls .sc-loop, body.tv .song-controls .sc-sync, body.tv .song-controls .sync-msg, body.tv .help-line,
+body.tv .learn-btn, body.tv .concert-btn, body.tv .sc-transport > .adv-only, body.tv .sc-transport .lbl, body.tv [data-a="back5"], body.tv [data-a="fwd5"],
+body.tv .song-fb-card .tip, body.tv .learn-card { display: none !important; }
+/* sem pauta: o cartão de procura ocupa a parte de baixo */
+body.tv .chart-card:not(.hidden):not(.with-chart) { grid-column: 1 / -1; grid-row: 3 / 7; min-height: 0; overflow-y: auto; }
+/* com pauta: os filhos entram na grelha com lugar fixo */
+body.tv .chart-card.with-chart:not(.hidden) { display: contents; }
+body.tv .chart-card.with-chart > * { display: none; }
+body.tv .chart-card.with-chart > .chart-map { display: block; grid-column: 1 / -1; grid-row: 3; height: 30px; margin: 0; }
+body.tv .chart-card.with-chart > .sec-bar:not(:empty) { display: flex; grid-column: 1 / -1; grid-row: 4; margin: 0; }
+body.tv .chart-card.with-chart > .chart-nt { display: block; grid-column: 1 / -1; grid-row: 5; margin: 0; }
+body.tv .chart-card.with-chart > .chart-hw { display: block; grid-column: 1 / -1; grid-row: 6; margin: 0; height: 100% !important; min-height: 100px; align-self: stretch; }
+
+/* A tocar (fora do Modo TV): só o essencial; ao pausar, as opções voltam */
+body.song-playing .song-controls .sc-loop, body.song-playing .song-controls .sc-sync, body.song-playing .song-controls .sync-msg, body.song-playing .help-line,
+body.song-playing .learn-btn, body.song-playing .concert-btn, body.song-playing .sc-transport > .adv-only,
+body.song-playing .song-fb-card .tip, body.song-playing .song-after, body.song-playing .learn-card,
+body.song-playing .chart-card .chart-head, body.song-playing .chart-card .chart-sync, body.song-playing .chart-card [data-r="cmsg"] { display: none !important; }
+.help-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+.help-line .pad-hint { margin: 0; }
 
 /* sincronização na nuvem */
 .code-in { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; text-transform: uppercase; letter-spacing: 1px; }
@@ -625,7 +645,6 @@ body.tv .song-controls .sc-transport .lbl { display: none; }
 .sec-btn.lv1 { border-color: var(--good); }
 .sec-btn.lv2 { border-color: var(--perfect); background: rgba(74,222,128,.12); }
 .btn.ok { border-color: var(--perfect); }
-body.tv .learn-card { display: none !important; }
 
 /* ---------- primeiras semanas: opções avançadas escondidas ---------- */
 body.simple .adv-only { display: none !important; }

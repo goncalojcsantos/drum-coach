@@ -64,6 +64,7 @@ const G = {
   songTools: {
     title: 'O que faz cada botão (Músicas)',
     steps: [
+      { h: 'Enquanto tocas, o ecrã fica simples', t: 'Quando a música começa, as opções escondem-se e ficam só o vídeo, a avaliação, a pauta e as pistas. <b>Pausa</b> (ou crash + ride) e as opções voltam.<br><br><b>📺 Modo TV</b>: para ligar o iPad à televisão. Mostra só o essencial em grande; para mudar opções, sai do Modo TV.' },
       { h: '⏮ Início · ↩ A · −5 s · +5 s', t: '<b>⏮ Início</b> volta ao princípio da música. <b>↩ A</b> salta para o ponto A do loop. <b>−5 s / +5 s</b> andam 5 segundos para trás ou para a frente.' },
       { h: '🎯 Aprender', t: 'Um <b>percurso passo a passo</b>: primeiro o ritmo principal devagar, depois cada parte da música (verso, refrão…), e no fim a música toda. A app marca o que já sabes.<br><br>Se não sabes por onde começar, começa aqui.' },
       { h: '🎤 Concerto', t: 'A música <b>toda, do início ao fim, a 100%</b>, sem loops nem pausas, como num concerto a sério. No fim tens uma pontuação e a tabela de todos os jogadores.' },
