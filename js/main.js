@@ -18,13 +18,15 @@ import { wiringSvg, WIRING_STEPS, SHOPPING } from './wiring.js';
 import { bindGuides } from './guide.js';
 import { xpParts, totalXp, levelInfo, xpFor } from './levels.js';
 import { celebrate } from './ui.js';
+import { HandsTrainer } from './hands.js';
 import { cloud, cloudConfigured } from './cloud.js';
 
 // últimos erros de JavaScript (vão no registo de problemas ⚑)
 const errRing = [];
 window.addEventListener('error', (e) => { errRing.push(`${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}`); if (errRing.length > 10) errRing.shift(); });
 window.addEventListener('unhandledrejection', (e) => { errRing.push('promise: ' + String(e.reason?.message || e.reason).slice(0, 200)); if (errRing.length > 10) errRing.shift(); });
-const VERSION = '2026.12.23k';
+const VERSION = '2026.12.26a';
+let hands = null;   // treino de mãos (criado mais abaixo; aqui em cima para showTab/onHit o poderem ver cedo)
 bindGuides(document);
 
 // Exigência no tempo: um só valor por jogador, com seletores em Configurar, Lições e Músicas
@@ -154,7 +156,8 @@ function showTab(name) {
     // parar o que estiver a tocar no separador que se deixa
     if (currentTab === 'practice' && metro.running) stopSession();
     if (currentTab === 'lessons' && lessonPlayer.running) lessonPlayer.stop(false);
-    lessonPlayer.closeCeleb?.(); songs.closePop?.();   // janelas de resultado/festa não passam para outro separador
+    lessonPlayer.closeCeleb?.(); songs.closePop?.();
+    if (currentTab === 'lessons' && hands?.active) hands.close();   // janelas de resultado/festa não passam para outro separador
     if (currentTab === 'songs') songs.hide();
   }
   currentTab = name;
@@ -227,6 +230,7 @@ input.onHit((hit) => {
   if (dynVisible()) renderDynamics();
 
   if (calib.active) return calibHit(hit);
+  if (hands?.active) return hands.onHit(hit);   // treino de mãos: tem os seus próprios comandos (bombo 2×)
   if (!wiz.active && !songs.syncing && !songs.chartPanel?.aligning) padCtl.feed(hit, somethingPlaying());
 
   const t = hit.time - store.calibMs;
@@ -871,7 +875,15 @@ function renderProgress() {
     return `<div class="sp-row speed"><div class="sp-title">${esc(k.name)}<div class="sub small">${v.length} ${v.length === 1 ? 'teste' : 'testes'} · último ${new Date(sp[k.v][v.length - 1].date).toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' })}</div></div>
       ${sparkline(v.slice(-20), 120, 32, false)}<div class="sp-num"><b>${Math.max(...v)}</b><div class="sub small">BPM recorde</div></div></div>`;
   });
-  $('speedCard').innerHTML = (spRows.join('') || '<div class="hint">Ainda não fizeste testes de velocidade.</div>') + '<div class="hint small">Em Lições → Rudimentos → ⚡ Teste de velocidade. Repete uma vez por semana.</div>';
+  const ht = store.handsTests || {};
+  for (const [k, name] of [['single', '🖐 Mãos: toques simples'], ['double', '🖐 Mãos: toques duplos']]) {
+    const l = (ht[k] || []).filter(x => x.mode === 'ladder' && x.bpm);
+    if (!l.length) continue;
+    const v = l.map(x => x.bpm);
+    spRows.push(`<div class="sp-row speed"><div class="sp-title">${name}<div class="sub small">${l.length} ${l.length === 1 ? 'escada' : 'escadas'} · uma mão em cada peça</div></div>
+      ${sparkline(v.slice(-20), 120, 32, false)}<div class="sp-num"><b>${Math.max(...v)}</b><div class="sub small">BPM limpo</div></div></div>`);
+  }
+  $('speedCard').innerHTML = (spRows.join('') || '<div class="hint">Ainda não fizeste testes de velocidade.</div>') + '<div class="hint small">Em Lições → Rudimentos → ⚡ Teste de velocidade ou 🖐 Treino de mãos. Mede uma vez por semana.</div>';
 
   const subShort = { 1: '1/4', 2: '1/8', 3: 'Terc.', 4: '1/16', 6: '1/6' };
   const rows = (store.sessions || []).slice(0, 50).map(s => {
@@ -924,6 +936,7 @@ const plan = new Plan({
   openGen: (kind) => {
     const lv = (store.genOpts || {})[kind];
     let L;
+    if (kind === 'hands') return openHands();
     if (kind === 'speed') {
       const k = lv || 1, hist = (store.speedTests || {})[k] || [];
       const best = hist.length ? Math.max(...hist.map(x => x.bpm)) : 0;
@@ -954,7 +967,20 @@ function openEditor(L = null) {
   editor.open(L);
 }
 
+hands = new HandsTrainer({
+  audio, store, save,
+  onClose: () => { $('libHost').classList.remove('hidden'); plan.renderLibrary(); },
+}, $('handsHost'));
+function openHands() {
+  showTab('lessons');
+  if (lessonPlayer.active) lessonPlayer.close();
+  $('editorHost').classList.add('hidden');
+  $('libHost').classList.add('hidden');
+  $('view-lessons').scrollTop = 0;
+  hands.open();
+}
 function openLesson(id) {
+  if (hands.active) hands.close();
   $('editorHost').classList.add('hidden');
   $('view-lessons').scrollTop = 0;
   showTab('lessons');
@@ -1082,7 +1108,7 @@ setInterval(updateTodayPill, 5000);
 window.addEventListener('pagehide', () => save(true));
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
 requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).has('debug')) window.__dc = { audio, input, metro, stats, store, players, lessonPlayer, plan, songs, showTab };
+if (new URLSearchParams(location.search).has('debug')) window.__dc = { get hands() { return hands; }, audio, input, metro, stats, store, players, lessonPlayer, plan, songs, showTab };
 
 // Funcionar sem internet (lições, metrónomo, progresso). Os vídeos e as pautas novas precisam de rede.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

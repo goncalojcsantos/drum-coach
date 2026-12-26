@@ -1,11 +1,11 @@
 // Service worker: a app abre sem internet (ex.: na garagem sem Wi-Fi).
 // Rede primeiro (há sempre a versão mais recente quando há ligação); sem rede, usa a cópia guardada.
 // Só ficam guardados os ficheiros da própria app; vídeos do YouTube e pautas precisam de internet.
-const CACHE = 'drumcoach-shell-v10';
+const CACHE = 'drumcoach-shell-v11';
 const SHELL = [
   './', 'index.html', 'wiring.html', 'css/app.css',
   ...['kick', 'snare', 'hh-closed', 'hh-open', 'tom1', 'tom2', 'tom3', 'crash', 'ride'].map(n => `sounds/${n}.wav`),
-  ...['music', 'kit-view', 'levels', 'audio', 'chart-ui', 'chart', 'cloud-config', 'cloud', 'editor', 'encore', 'generators', 'guide', 'highway', 'input', 'insights', 'kit',
+  ...['hands', 'music', 'kit-view', 'levels', 'audio', 'chart-ui', 'chart', 'cloud-config', 'cloud', 'editor', 'encore', 'generators', 'guide', 'highway', 'input', 'insights', 'kit',
     'lesson-player', 'lessons-data', 'main', 'metronome', 'notation', 'pad-control', 'plan', 'ready-songs', 'share', 'songs', 'storage', 'timing', 'tour', 'ui', 'wiring'].map(n => `js/${n}.js`),
 ];
 

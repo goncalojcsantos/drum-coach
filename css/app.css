@@ -801,3 +801,46 @@ body.no-padctl .pop-pads, body.no-padctl .celeb-hint { display: none; }
 /* a tocar: o clique fica só com o ícone e a frase "as opções voltam quando pausas" sai (a pausa abre a janela) */
 :is(body.tv, body.song-playing) .metro-btn .mb-t { display: none; }
 body.song-playing:not(.tv) .where-opts { display: none; }
+
+/* ---------- treino de mãos ---------- */
+.hands-view { padding-bottom: 30px; }
+.hands-h { margin: 2px 0 8px; }
+.hands-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); gap: 14px; align-items: start; }
+.hands-setup, .hands-live, .hands-res { grid-column: 1; }
+.hands-cam { grid-column: 2; grid-row: 1 / span 3; position: sticky; top: 8px; }
+.hands-cam video { width: 100%; border-radius: 12px; transform: scaleX(-1); background: #000; aspect-ratio: 4 / 3; object-fit: cover; }
+.hands-grid:not(:has(.hands-cam:not(.hidden))) { grid-template-columns: minmax(0, 1fr); }
+.hs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 4px; }
+.hs-row .lbl { min-width: 90px; }
+.hs-row .seg small { opacity: .7; font-size: 11px; margin-left: 4px; }
+.hs-row .seg button { padding: 9px 14px; white-space: nowrap; }
+.hdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
+.hands-hist h3 { margin: 16px 0 6px; font-size: 15px; }
+.hl-top { display: flex; align-items: center; gap: 14px; }
+.hl-bpm { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.hl-bpm b { font: 900 54px/1 -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+.hl-bpm span { color: var(--muted); font-weight: 700; }
+.hl-bpm small { width: 100%; color: var(--muted); }
+.hl-msg { flex: 1; font-size: 20px; font-weight: 800; text-align: center; }
+.hl-msg.ok { color: var(--perfect); }
+.hl-msg.off { color: #fb923c; }
+.hl-stop { font-size: 18px; padding: 14px 20px; background: #3b1d2a; border-color: #f87171; }
+.hl-strip { display: block; width: 100%; height: 150px; margin: 12px 0; border-radius: 12px; }
+.hl-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.hl-ladder:empty { display: none; }
+.hl-bars { display: flex; align-items: flex-end; gap: 4px; height: 90px; margin-top: 12px; }
+.hl-bar { flex: 1; max-width: 34px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.hl-bar i { display: block; width: 100%; border-radius: 4px 4px 0 0; min-height: 4px; }
+.hl-bar small { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.hl-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.hl-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+.hl-legend i.ring { background: transparent; border: 3px solid; width: 8px; height: 8px; }
+.hr-big { display: flex; gap: 26px; align-items: flex-end; flex-wrap: wrap; margin: 6px 0 12px; }
+.hr-big b { display: block; font: 900 48px/1 -apple-system, sans-serif; }
+.hr-big span { color: var(--muted); font-size: 13px; }
+.hr-rec { color: #facc15; font-weight: 800; font-size: 18px; }
+.hr-hands { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+.hr-hands th, .hr-hands td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.hr-hands th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.hr-tips { margin: 10px 0; padding-left: 20px; display: grid; gap: 6px; }
+@media (max-width: 900px) { .hands-grid { grid-template-columns: minmax(0, 1fr); } .hands-cam { grid-column: 1; grid-row: auto; position: static; } .hl-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

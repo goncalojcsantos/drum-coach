@@ -25,6 +25,7 @@ A drum practice web app for iPad and electronic drum kits (built around the Ales
 - **Song feedback over time:** the section you keep missing across sessions, and "Música some" mode, where the song goes silent for a few bars to check you keep time on your own.
 - **Timing per limb:** whether the bass drum, snare or hi-hat runs early or late compared with the others, after each session and in Progresso.
 - **Copy what you hear** (ear training) and **speed tests** (singles, doubles, paradiddles, bass drum) with a record chart.
+- **🖐 Treino de mãos (hand trainer):** singles (RLRL) and doubles (RRLL) with one hand on each cymbal, so the app knows which hand hit. Three modes: a ladder that climbs a few BPM after each clean step until two fails, steady endurance at 80–90% of the record, and speed bursts (one bar at double speed every four). Shows timing per hand, wrong-hand strokes, how loud the 2nd note of each double is, and where tension starts. Optional front-camera mirror (no image analysis).
 - **Teacher's homework:** notes plus pinned exercises (📌 TPC) that get their own block in the daily plan.
 - **Weekly challenge** on the Hoje screen, different every week for each player.
 - **Nitro module features:** hi-hat pedal openness gauge (CC4) and open/closed hi-hat checking in songs, cymbal-choke detection, and optional MIDI out: hear the click or the chart's drums through the module's own sounds, and switch the module's kit from the app.
@@ -60,6 +61,7 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how the app works, the iPad c
 | `js/lesson-player.js` | Lesson engine (scoring, modes, highway, results) |
 | `js/notation.js` | SVG drum notation renderer |
 | `js/plan.js` | Daily plan and lesson library screens |
+| `js/hands.js` | Hand-speed trainer (singles/doubles: ladder, endurance, bursts) |
 | `js/songs.js` | YouTube play-along |
 | `js/chart.js` | Drum-chart readers (MIDI, Clone Hero .mid/.chart/.sng), chart model, video alignment |
 | `js/highway.js` | Note highway (lanes with kit icons, hand colours, hit markers) |

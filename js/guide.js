@@ -62,6 +62,19 @@ const G = {
       { h: 'Desligar', t: 'Se os comandos te atrapalharem, desliga-os em <b>Configurar → Comandos e ecrã</b>.' },
     ],
   },
+  handsTrainer: {
+    title: 'Treino de mãos',
+    steps: [
+      { h: 'Para que serve', t: 'Ganhar <b>velocidade</b> e <b>regularidade</b> nas mãos, para os breaks e viradas. Há dois exercícios:<br><br>• <b>Toques simples</b>: D E D E (direita, esquerda, alternado).<br>• <b>Toques duplos</b>: D D E E (duas com cada mão).' },
+      { h: 'Uma mão em cada peça', t: 'Escolhe uma peça para cada mão, por exemplo <b>direita no ride</b> e <b>esquerda no hi-hat</b>. Assim a app sabe que mão bateu em cada nota e mostra a <b>X vermelho</b> quando trocas a ordem.<br><br>Também podes tocar tudo na mesma peça, mas aí a app só vê o tempo, não as mãos.' },
+      { h: '🪜 Escada', t: 'Começa devagar. A cada <b>2 compassos limpos</b> (85% ou mais e quase sem trocas) a velocidade sobe. Quando falhas duas vezes seguidas, acaba.<br><br>Fica a tua <b>velocidade limpa</b> (o andamento mais rápido que tocaste bem) e o <b>limite</b>. Se sentires que estás tenso ou desconfortável, bate <b>2 vezes no bombo</b> (ou toca em ✋ Chega).' },
+      { h: '⏱ Resistência', t: 'Sempre à <b>mesma velocidade</b> durante 30 s, 1 ou 2 minutos. A app vê se <b>aceleras</b> ou <b>atrasas</b> com o cansaço e se as mãos se mantêm iguais.<br><br>Os professores recomendam treinar quase sempre a <b>80–90% do teu limite</b>: é aí que a velocidade fica sólida.' },
+      { h: '💥 Rajadas', t: '3 compassos em semicolcheias, solto, e <b>1 compasso ao dobro</b> (rajada), sempre com o mesmo clique. Volta logo ao normal. Treina a velocidade sem ficares tenso o tempo todo.' },
+      { h: 'Ler o ecrã', t: 'Em cima as notas da <b>mão direita</b> (laranja), em baixo as da <b>esquerda</b> (azul). Depois de tocares, cada nota fica com um anel: <b>verde</b> no tempo, <b>amarelo</b> quase, <b>vermelho com X</b> mão trocada, <b>cinzento</b> falhada.<br><br><b>Regularidade</b>: quanto as notas variam (±ms). Quanto menor, mais certinho.<br><b>2.ª nota do duplo</b>: o volume da segunda nota em % da primeira. O ideal é perto de <b>100%</b>.' },
+      { h: 'No fim', t: 'Vês cada degrau a verde/amarelo/vermelho, como cada mão se portou (adiantada/atrasada, regularidade, força) e <b>conselhos</b>: que mão treinar, se a 2.ª nota do duplo está fraca, a partir de que velocidade ficas tenso.<br><br>O botão <b>⏱ Treinar resistência a 85%</b> prepara logo o treino certo.' },
+      { h: '📷 Câmara', t: 'Liga a câmara da frente para te veres <b>como num espelho</b>: as baquetas devem subir à mesma altura nas duas mãos e os ombros ficar soltos.<br><br>A câmara não conta as notas (a essa velocidade não é fiável). Quem conta é a bateria, nota a nota.' },
+    ],
+  },
   songTools: {
     title: 'O que faz cada botão (Músicas)',
     steps: [
